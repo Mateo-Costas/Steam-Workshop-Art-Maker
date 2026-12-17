@@ -245,6 +245,38 @@ GitHub Actions runs the lint, the tests, the UI check and pip-audit on every pul
 
 ---
 
+## FAQ
+
+### How do I make an animated Steam profile showcase?
+
+Drop a video, GIF or image on WorkshopArt, pick the layout in step 3 and click *Fragment*. Then upload every piece with the Upload Tool (or [by hand](#uploading-to-steam-manually)) and place each one in its slot when you edit your Steam profile. Showcases need a Steam account of level 10 or higher.
+
+### Why does Steam show my animated artwork small instead of at full width?
+
+Steam only renders a GIF at full width when its last byte is `0x21` instead of the usual GIF trailer `0x3B`. WorkshopArt applies that patch to every piece it makes.
+
+### How do I get an animated GIF under Steam's 5 MB limit?
+
+Steam rejects files over 5 MiB (5,242,880 bytes). WorkshopArt encodes every piece at the best quality that still fits, with 16 KiB of margin. For GIFs you already have, *Optimize ≤ 5 MB* in step 3 shrinks them and keeps a set of pieces in sync. If a layout still does not fit, trim the clip: long or very detailed animations cannot fit.
+
+### Why do the pieces of my showcase play out of sync?
+
+The pieces of a layout only stay aligned when they all have the same frame rate and duration. WorkshopArt cuts every piece from the same source and encodes them all with one shared frame rate and quality.
+
+### What size does each Steam showcase piece need?
+
+It depends on the layout: 506 and 100 px wide for the artwork main + side, 630 px wide for a featured artwork, five 127 × 354 columns for the Workshop showcase. The [Showcase presets](#showcase-presets) table lists all ten.
+
+### How do I upload a GIF as a Steam artwork, screenshot or Workshop item?
+
+Steam's upload page needs a few form values changed in the browser console first. Step 4's *Copy JS* button copies the right snippet for your format ([details](#uploading-to-steam-manually)), and the Upload Tool does the whole upload for you.
+
+### Is WorkshopArt free?
+
+Yes, for personal, non-commercial use. See [LICENSE](LICENSE).
+
+---
+
 ## Troubleshooting
 
 | Problem | Solution |
