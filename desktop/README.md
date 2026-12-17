@@ -1,8 +1,11 @@
 # WorkshopArt desktop (Rust + Tauri)
 
-The Rust/Tauri build of WorkshopArt. It does the same operations as the Python
-v2.1 app (same presets, encoders, quality search, file names, manifests, logs
-and Steam upload steps) in a smaller, faster program.
+WorkshopArt 3.0, the Rust/Tauri build. It does the same operations as the
+Python 2.2 app (same presets, encoders, quality search, colour styles, file
+names, manifests, logs and Steam upload steps) in a smaller, faster program.
+The version is set in `Cargo.toml`, `app/tauri.conf.json` and `APP_VERSION` in
+`app/src/main.rs`; the new-version notice compares it with the latest GitHub
+Release tag (`v3.0`).
 
 ```
 desktop/
@@ -57,11 +60,28 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 node --test tests/*.test.mjs
+python tools/dump_i18n.py --check
 ```
 
 The parity tests compare the colour tools and the quality metrics with images
 and numbers produced by the Python code (`engine/tests/golden/make_*.py`
 regenerates them from the Python sources).
+
+A few engine tests run FFmpeg and gifski for real (video previews, cancelling
+an encode, the fragment quality search and its FFmpeg fallback). They look for the tools in `WKART_HOME`, next to the
+test executable or on `PATH`, and print `ffmpeg not found: skipped` when there
+are none. Point `WKART_HOME` at a folder where the app has already downloaded
+its tools to run them:
+
+```bash
+WKART_HOME=/path/to/home cargo test --workspace
+```
+
+`tools/dump_i18n.py` writes `web/i18n.json` from `src/i18n.py`. It adds the few
+texts only the desktop app uses (`DESKTOP_ONLY`) and replaces the sentences that
+describe the Python build (`DESKTOP_REWORDED`, such as the Firefox cookies of
+the Upload Tool); it stops if the Python sentence it replaces has changed.
+`--check` fails when `web/i18n.json` is out of date.
 
 ## Development hooks
 
@@ -83,7 +103,9 @@ node tools/smoke.mjs
 It visits the four steps, the help and the fragment-result dialog in every
 language and fails on text only a bug produces (`null`, `undefined`, `NaN`,
 `[object Object]`, an unfilled `{placeholder}`, a bare translation key) or on a
-script error.
+script error. It also checks that step 2 shows one chip per colour style and
+that the sliders use the engine's ranges, and that the help has the
+new-version checkbox.
 
 ### Uploader end to end, without Steam
 

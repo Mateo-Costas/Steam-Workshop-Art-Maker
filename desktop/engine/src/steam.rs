@@ -20,16 +20,129 @@ pub const BROWSER_HEADERS: &[(&str, &str)] = &[
 /// Showcases need a Steam level of at least this.
 pub const SHOWCASE_MIN_LEVEL: u32 = 10;
 
-/// Profile URL from what the user typed: a URL, a 17-digit SteamID64 or a vanity name.
-pub fn profile_url(raw: &str) -> String {
-    let raw = raw.trim();
-    if raw.starts_with("http") {
-        raw.to_string()
-    } else if raw.len() == 17 && raw.bytes().all(|b| b.is_ascii_digit()) {
-        format!("https://steamcommunity.com/profiles/{raw}")
-    } else {
-        format!("https://steamcommunity.com/id/{raw}")
+/// The only host profiles are fetched from.
+pub const PROFILE_HOST: &str = "steamcommunity.com";
+/// Hosts Steam serves avatars from (subdomains included).
+const AVATAR_HOSTS: &[&str] = &["steamstatic.com", "akamaihd.net", "steamcommunity.com"];
+
+const MAX_XML_BYTES: u64 = 1024 * 1024;
+const MAX_HTML_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_AVATAR_BYTES: u64 = 2 * 1024 * 1024;
+
+fn is_steamid64(text: &str) -> bool {
+    text.len() == 17 && text.starts_with("7656") && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_vanity(text: &str) -> bool {
+    (2..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// `(scheme, host, path)` of an absolute URL, both names lower-cased, as
+/// `urllib.parse.urlsplit` reads them (tabs and line breaks are dropped).
+fn split_url(link: &str) -> Option<(String, String, String)> {
+    let link: String = link
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\r' | '\n'))
+        .collect();
+    let (scheme, rest) = link.split_once(':')?;
+    let rest = rest.strip_prefix("//")?;
+    let (netloc, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let path = tail.split(['?', '#']).next().unwrap_or("");
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    let host = host.split(':').next().unwrap_or("");
+    Some((
+        scheme.to_ascii_lowercase(),
+        host.to_lowercase(),
+        path.to_string(),
+    ))
+}
+
+/// `%XX` escapes decoded (`urllib.parse.unquote`: invalid escapes stay as they are).
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let escape = bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && bytes[i + 1].is_ascii_hexdigit()
+            && bytes[i + 2].is_ascii_hexdigit();
+        if escape {
+            out.push(u8::from_str_radix(&text[i + 1..i + 3], 16).unwrap_or(b'%'));
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
     }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Canonical `https://steamcommunity.com/id/<name>` or `/profiles/<id64>` URL
+/// of what the user typed: a custom URL name, a 17-digit SteamID64 or a
+/// profile link (with or without scheme, http or https). `None` for anything
+/// else, links to other sites included: the app never fetches another host.
+pub fn profile_url(raw: &str) -> Option<String> {
+    let text = raw.trim();
+    if is_steamid64(text) {
+        return Some(format!("https://{PROFILE_HOST}/profiles/{text}"));
+    }
+    if is_vanity(text) {
+        return Some(format!("https://{PROFILE_HOST}/id/{text}"));
+    }
+    let link = if text.contains("://") {
+        text.to_string()
+    } else {
+        format!("https://{text}")
+    };
+    let (scheme, host, path) = split_url(&link)?;
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let steam = host == PROFILE_HOST || host == format!("www.{PROFILE_HOST}");
+    if !(matches!(scheme.as_str(), "http" | "https") && steam && parts.len() >= 2) {
+        return None;
+    }
+    let (kind, value) = (parts[0].to_lowercase(), percent_decode(parts[1]));
+    match kind.as_str() {
+        "profiles" if is_steamid64(&value) => {
+            Some(format!("https://{PROFILE_HOST}/profiles/{value}"))
+        }
+        "id" if is_vanity(&value) => Some(format!("https://{PROFILE_HOST}/id/{value}")),
+        _ => None,
+    }
+}
+
+/// An avatar is only downloaded over https from Steam's image hosts.
+fn is_avatar_url(url: &str) -> bool {
+    split_url(url).is_some_and(|(scheme, host, _)| {
+        scheme == "https"
+            && AVATAR_HOSTS
+                .iter()
+                .any(|h| host == *h || host.ends_with(&format!(".{h}")))
+    })
+}
+
+/// MIME type of an avatar picture that decodes as JPEG, PNG, GIF or WEBP.
+fn avatar_mime(bytes: &[u8]) -> Option<&'static str> {
+    use image::ImageFormat;
+    let format = image::guess_format(bytes).ok()?;
+    let mime = match format {
+        ImageFormat::Jpeg => "image/jpeg",
+        ImageFormat::Png => "image/png",
+        ImageFormat::Gif => "image/gif",
+        ImageFormat::WebP => "image/webp",
+        _ => return None,
+    };
+    image::load_from_memory_with_format(bytes, format).ok()?;
+    Some(mime)
+}
+
+/// GET a Steam page as text, refusing answers over `limit` bytes.
+fn read_text(url: &str, limit: u64, timeout: Duration) -> crate::Result<String> {
+    let bytes = crate::net::get_bytes(url, BROWSER_HEADERS, limit, timeout)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// URL of the public XML view of a profile.
@@ -116,9 +229,9 @@ pub fn parse_profile_xml(xml: &str) -> Result<Profile, ProfileError> {
 
 /// Fetch name, avatar URL and online state of a public profile.
 pub fn fetch_profile(profile_url: &str) -> Result<Profile, ProfileError> {
-    let xml = crate::net::get_text(
+    let xml = read_text(
         &profile_xml_url(profile_url),
-        BROWSER_HEADERS,
+        MAX_XML_BYTES,
         Duration::from_secs(12),
     )
     .map_err(|e| ProfileError::Unreachable(e.to_string()))?;
@@ -135,18 +248,26 @@ pub fn parse_level(html: &str) -> Option<u32> {
 }
 
 /// Level of a profile (None when the page cannot be read).
-pub fn fetch_level(profile_url: &str) -> Option<u32> {
-    crate::net::get_text(profile_url, BROWSER_HEADERS, Duration::from_secs(12))
+pub fn fetch_level(url: &str) -> Option<u32> {
+    read_text(&profile_url(url)?, MAX_HTML_BYTES, Duration::from_secs(12))
         .ok()
         .and_then(|html| parse_level(&html))
 }
 
-/// Avatar image bytes (optional decoration: errors are None).
-pub fn fetch_avatar(url: &str) -> Option<Vec<u8>> {
-    if url.is_empty() {
+/// Avatar picture and its MIME type (optional decoration: errors are None).
+pub fn fetch_avatar(url: &str) -> Option<(Vec<u8>, &'static str)> {
+    if !is_avatar_url(url) {
         return None;
     }
-    crate::net::get_bytes(url, Duration::from_secs(10)).ok()
+    let bytes = crate::net::get_bytes(
+        url,
+        BROWSER_HEADERS,
+        MAX_AVATAR_BYTES,
+        Duration::from_secs(10),
+    )
+    .ok()?;
+    let mime = avatar_mime(&bytes)?;
+    Some((bytes, mime))
 }
 
 // ---------------------------------------------------------------------------
@@ -317,17 +438,102 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_profile_urls_like_the_python_dialog() {
-        assert_eq!(profile_url("gaben"), "https://steamcommunity.com/id/gaben");
+    fn profile_urls_are_normalised() {
+        for (raw, expected) in [
+            (
+                "gabelogannewell",
+                "https://steamcommunity.com/id/gabelogannewell",
+            ),
+            (
+                "76561197960287930",
+                "https://steamcommunity.com/profiles/76561197960287930",
+            ),
+            (
+                "https://steamcommunity.com/id/gabe/",
+                "https://steamcommunity.com/id/gabe",
+            ),
+            (
+                "steamcommunity.com/profiles/76561197960287930/?xml=1",
+                "https://steamcommunity.com/profiles/76561197960287930",
+            ),
+            (
+                "http://www.steamcommunity.com/id/gabe",
+                "https://steamcommunity.com/id/gabe",
+            ),
+            // 16 digits is a custom name, not a SteamID64.
+            (
+                "7656119796028793",
+                "https://steamcommunity.com/id/7656119796028793",
+            ),
+            (
+                " HTTPS://User@SteamCommunity.com:443/ID/ga%62e#x ",
+                "https://steamcommunity.com/id/gabe",
+            ),
+        ] {
+            assert_eq!(profile_url(raw).as_deref(), Some(expected), "{raw}");
+        }
+    }
+
+    #[test]
+    fn profile_urls_outside_steam_are_refused() {
+        for raw in [
+            "https://evil.example/id/gabe",
+            "https://steamcommunity.com.evil.example/id/gabe",
+            "file:///C:/Windows/win.ini",
+            "https://steamcommunity.com/market/",
+            "",
+            "name with spaces",
+            "https://steamcommunity.com/id/../../login",
+            "javascript:alert(1)",
+            "steamcommunity.com/id/x?next=https://evil.example",
+            "https://evil.example@steamcommunity.com.evil.example/id/gabe",
+            "ftp://steamcommunity.com/id/gabe",
+            "https://steamcommunity.com/id/%2e%2e",
+        ] {
+            assert_eq!(profile_url(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn avatars_only_come_from_steam_https() {
+        assert!(is_avatar_url(
+            "https://avatars.steamstatic.com/abc_full.jpg"
+        ));
+        assert!(is_avatar_url(
+            "https://avatars.fastly.steamstatic.com/abc_full.jpg"
+        ));
+        assert!(!is_avatar_url(
+            "http://avatars.steamstatic.com/abc_full.jpg"
+        ));
+        assert!(!is_avatar_url(
+            "https://avatars.steamstatic.com.evil.example/a.jpg"
+        ));
+        assert!(!is_avatar_url("https://evil.example/steamstatic.com.jpg"));
+        assert!(!is_avatar_url(""));
+    }
+
+    #[test]
+    fn avatar_decoding_is_limited_to_web_formats() {
+        let mut png = Vec::new();
+        image::RgbImage::new(4, 4)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        assert_eq!(avatar_mime(&png), Some("image/png"));
+        let mut bmp = Vec::new();
+        image::RgbImage::new(4, 4)
+            .write_to(&mut std::io::Cursor::new(&mut bmp), image::ImageFormat::Bmp)
+            .unwrap();
+        assert_eq!(avatar_mime(&bmp), None, "BMP is not a web format");
+        assert_eq!(avatar_mime(b"II*\0 a TIFF header"), None);
         assert_eq!(
-            profile_url("76561197960287930"),
-            "https://steamcommunity.com/profiles/76561197960287930"
+            avatar_mime(&png[..png.len() / 2]),
+            None,
+            "a cut picture is refused"
         );
-        assert_eq!(
-            profile_url("7656119796028793"),
-            "https://steamcommunity.com/id/7656119796028793"
-        );
-        assert_eq!(profile_url(" https://x/y "), "https://x/y");
+    }
+
+    #[test]
+    fn profile_xml_urls() {
         assert_eq!(
             profile_xml_url("https://steamcommunity.com/id/a/"),
             "https://steamcommunity.com/id/a/?xml=1"

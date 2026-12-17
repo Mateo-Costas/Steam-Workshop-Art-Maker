@@ -4718,7 +4718,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wkart-app"
-version = "2.1.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4736,7 +4736,7 @@ dependencies = [
 
 [[package]]
 name = "wkart-engine"
-version = "2.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "image",
@@ -4745,6 +4745,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "tar",
  "tempfile",
  "ureq",

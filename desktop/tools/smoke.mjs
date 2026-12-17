@@ -11,7 +11,9 @@
 // without the 2-part hint). It fails when the page shows text only a bug
 // produces: "null", "undefined", "NaN", "[object Object]", an unfilled
 // {placeholder} or a bare translation key; script errors on the page fail it
-// too. The language setting is put back at the end. It never reads or writes
+// too, and so do step 2 without one chip (text and tooltip) per colour style
+// or with sliders whose ranges are not the engine's, and a help without the
+// new-version checkbox. The language setting is put back at the end. It never reads or writes
 // the clipboard.
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,6 +92,24 @@ const STRAY_TEXT = `(() => {
   return found;
 })()`;
 
+// Runs in the page: what is wrong with the colour styles and sliders of step 2.
+const STEP2_PROBLEMS = `(() => {
+  const keys = new Set(${JSON.stringify(keys)});
+  const found = [];
+  const { styles, ranges } = App.info.colors;
+  const chips = [...document.querySelectorAll("#step-2 .style-chips button")];
+  if (chips.length !== styles.length) found.push(chips.length + " style chips for " + styles.length + " styles");
+  for (const chip of chips) {
+    const text = chip.textContent.trim(), tip = chip.dataset.tip || "";
+    if (!text || keys.has(text) || !tip || keys.has(tip)) found.push("style chip " + JSON.stringify([text, tip]));
+  }
+  const inputs = [...document.querySelectorAll("#step-2 .slider-row input[type=range]")];
+  const got = inputs.map((i) => [Number(i.min), Number(i.max)]);
+  const want = ranges.map(([, min, max]) => [min, max]);
+  if (JSON.stringify(got) !== JSON.stringify(want)) found.push("slider ranges " + JSON.stringify(got) + " != " + JSON.stringify(want));
+  return found;
+})()`;
+
 const pause = (ms) => `new Promise((r) => setTimeout(r, ${ms}))`;
 
 const page = await connect();
@@ -119,9 +139,15 @@ try {
     for (let step = 0; step < 4; step++) {
       await page.run(`(async () => { App.selectStep(${step}); await ${pause(400)}; })()`);
       await check(`${lang} step ${step + 1}`);
+      if (step === 1) {
+        for (const problem of await page.run(STEP2_PROBLEMS)) failures.push(`${lang} step 2: ${problem}`);
+      }
     }
     await page.run(`(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "F1" })); await ${pause(400)}; })()`);
     await check(`${lang} help`);
+    if (!await page.run(`[...document.querySelectorAll(".modal")].pop()?.querySelector("input[type=checkbox]") != null`)) {
+      failures.push(`${lang} help: no new-version checkbox`);
+    }
     await closeDialogs();
     for (const preset of ["workshop_5part", "artwork_2part"]) {
       await page.run(`(() => { App.showFragmentResult({ source: ${JSON.stringify(file)}, preset: "${preset}", fragments: [] }); })()`);

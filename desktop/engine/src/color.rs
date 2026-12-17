@@ -6,11 +6,13 @@
 //! so an enhanced GIF looks the same in both versions. The parity test in
 //! `tests/color_parity.rs` compares against outputs made with Pillow.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Mutex};
 
 use image::{ImageEncoder, RgbImage};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::encode::encode_frames_to_gif;
 use crate::gif::{self, effective_delay};
@@ -30,23 +32,132 @@ pub struct Adjustments {
 
 impl Default for Adjustments {
     fn default() -> Self {
+        DEFAULT
+    }
+}
+
+/// Neutral values of the sliders: an adjustment at its neutral value is skipped.
+pub const NEUTRAL: Adjustments = Adjustments {
+    contrast: 1.0,
+    saturation: 1.0,
+    vibrance: 0.0,
+    sharpness: 0.0,
+    temperature: 0.0,
+};
+
+/// Values the sliders start with (the "vivid" style).
+pub const DEFAULT: Adjustments = Adjustments {
+    contrast: 1.5,
+    saturation: 1.3,
+    vibrance: 0.0,
+    sharpness: 0.0,
+    temperature: 0.0,
+};
+
+/// Range of each slider in step 2, in display order; values outside are clamped.
+pub const RANGES: [(&str, f64, f64); 5] = [
+    ("contrast", 0.5, 2.0),
+    ("saturation", 0.5, 2.0),
+    ("vibrance", 0.0, 1.0),
+    ("sharpness", 0.0, 1.0),
+    ("temperature", -1.0, 1.0),
+];
+
+/// One-click looks for the sliders, in display order.
+pub const PRESETS: [(&str, Adjustments); 6] = [
+    ("original", NEUTRAL),
+    (
+        "soft",
         Adjustments {
-            contrast: 1.5,
-            saturation: 1.3,
-            vibrance: 0.0,
-            sharpness: 0.0,
+            contrast: 1.15,
+            saturation: 1.1,
+            vibrance: 0.2,
+            sharpness: 0.1,
             temperature: 0.0,
+        },
+    ),
+    ("vivid", DEFAULT),
+    (
+        "intense",
+        Adjustments {
+            contrast: 1.7,
+            saturation: 1.5,
+            vibrance: 0.4,
+            sharpness: 0.3,
+            temperature: 0.0,
+        },
+    ),
+    (
+        "warm",
+        Adjustments {
+            contrast: 1.25,
+            saturation: 1.2,
+            vibrance: 0.2,
+            sharpness: 0.1,
+            temperature: 0.35,
+        },
+    ),
+    (
+        "cool",
+        Adjustments {
+            contrast: 1.25,
+            saturation: 1.15,
+            vibrance: 0.2,
+            sharpness: 0.1,
+            temperature: -0.35,
+        },
+    ),
+];
+
+/// The look called `key` in [`PRESETS`].
+pub fn preset(key: &str) -> Option<Adjustments> {
+    PRESETS
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, adj)| *adj)
+}
+
+/// A config value read the way Python's `float()` reads it.
+fn as_number(value: Option<&Value>) -> Option<f64> {
+    match value? {
+        Value::Number(n) => n.as_f64(),
+        Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// Valid slider values from a (possibly hand-edited) config entry: every
+/// value clamped to its range; a missing, non-numeric or non-finite value
+/// falls back to [`DEFAULT`].
+pub fn clamp(values: &Value) -> Adjustments {
+    let pick = |name: &str, default: f64| {
+        let (_, low, high) = RANGES
+            .iter()
+            .find(|(n, ..)| *n == name)
+            .copied()
+            .expect("every slider has a range");
+        match as_number(values.get(name)) {
+            Some(v) if v.is_finite() => v.clamp(low, high),
+            _ => default,
         }
+    };
+    Adjustments {
+        contrast: pick("contrast", DEFAULT.contrast),
+        saturation: pick("saturation", DEFAULT.saturation),
+        vibrance: pick("vibrance", DEFAULT.vibrance),
+        sharpness: pick("sharpness", DEFAULT.sharpness),
+        temperature: pick("temperature", DEFAULT.temperature),
     }
 }
 
 /// Apply every adjustment to one RGB frame, in the application's fixed order.
 pub fn apply(frame: &RgbImage, adj: &Adjustments) -> RgbImage {
     let mut img = frame.clone();
-    if (0.5..=3.0).contains(&adj.contrast) {
+    if (0.5..=3.0).contains(&adj.contrast) && (adj.contrast - 1.0).abs() > 0.005 {
         img = contrast(&img, adj.contrast as f32);
     }
-    if (0.5..=3.0).contains(&adj.saturation) {
+    if (0.5..=3.0).contains(&adj.saturation) && (adj.saturation - 1.0).abs() > 0.005 {
         img = saturation(&img, adj.saturation as f32);
     }
     if adj.vibrance > 0.01 {
@@ -407,18 +518,80 @@ fn enhance_animation(
     task: &Task,
 ) -> Result<()> {
     let work = engine.paths().make_temp_dir("wkart_enh_")?;
+    let (frames, durations) = adjust_frames(source, work.path(), adj, task)?;
+    encode_frames_to_gif(engine, &frames, output, None, Some(&durations), None, task)
+}
+
+/// Frames adjusted at the same time: one core is left for decoding and the
+/// interface.
+fn workers() -> usize {
+    let cpus = std::thread::available_parallelism().map_or(2, |n| n.get());
+    cpus.saturating_sub(1).clamp(1, 4)
+}
+
+/// Save every frame of `source`, adjusted, as `work/fNNNNNN.png`; returns
+/// the PNGs in order and the delay of each frame.
+///
+/// GIF frames must be decoded in order, but adjusting and saving them is
+/// independent work: it runs on a few worker threads while the next frames
+/// are decoded (at most two frames per worker wait in memory). A frame that
+/// cannot be saved stops the decoding and its error is returned.
+fn adjust_frames(
+    source: &Path,
+    work: &Path,
+    adj: &Adjustments,
+    task: &Task,
+) -> Result<(Vec<PathBuf>, Vec<f64>)> {
+    let workers = workers();
+    let (sender, receiver) = mpsc::sync_channel::<(RgbImage, PathBuf)>(2 * workers);
+    let receiver = Mutex::new(receiver);
+    let failure: Mutex<Option<Error>> = Mutex::new(None);
+    let failed = || failure.lock().unwrap().is_some();
     let mut frames = Vec::new();
     let mut durations = Vec::new();
-    gif::visit_frames(source, |index, frame| {
-        task.check()?;
-        durations.push(effective_delay(frame.delay_ms) as f64);
-        let path = work.path().join(format!("f{index:06}.png"));
-        let rgb = image::DynamicImage::ImageRgba8(frame.image).to_rgb8();
-        save_png_fast(&apply(&rgb, adj), &path)?;
-        frames.push(path);
-        Ok(true)
-    })?;
-    encode_frames_to_gif(engine, &frames, output, None, Some(&durations), None, task)
+    let decoded = std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let job = receiver.lock().unwrap().recv();
+                let Ok((rgb, path)) = job else { break };
+                if failed() {
+                    continue; // the decoder is stopping: only drain the queue
+                }
+                // A panic must not leave the decoder blocked on a full queue.
+                let saved =
+                    catch_unwind(AssertUnwindSafe(|| save_png_fast(&apply(&rgb, adj), &path)))
+                        .unwrap_or_else(|_| {
+                            Err(Error::msg("fallo interno ajustando un fotograma"))
+                        });
+                if let Err(e) = saved {
+                    failure.lock().unwrap().get_or_insert(e);
+                }
+            });
+        }
+        let decoded = gif::visit_frames(source, |index, frame| {
+            task.check()?;
+            if failed() {
+                return Ok(false);
+            }
+            durations.push(effective_delay(frame.delay_ms) as f64);
+            let path = work.join(format!("f{index:06}.png"));
+            let rgb = image::DynamicImage::ImageRgba8(frame.image).to_rgb8();
+            // Blocks while the queue is full; fails only if every worker is gone.
+            sender
+                .send((rgb, path.clone()))
+                .map_err(|_| Error::msg("fallo interno ajustando los fotogramas"))?;
+            frames.push(path);
+            Ok(true)
+        });
+        drop(sender); // the workers finish the queue and stop
+        decoded
+    });
+    let failure = failure.into_inner().unwrap_or_else(|e| e.into_inner());
+    match (decoded, failure) {
+        (Err(Error::Cancelled), _) => Err(Error::Cancelled),
+        (_, Some(e)) | (Err(e), None) => Err(e),
+        (Ok(()), None) => Ok((frames, durations)),
+    }
 }
 
 /// Downscaled, colour-adjusted frames for the live preview, plus the delay
@@ -473,6 +646,142 @@ mod tests {
     fn gaussian_radius_matches_pillow_for_unsharp_default() {
         // Pillow: _gaussian_blur_radius(1.2, 3) == 0.46153846...
         assert!((gaussian_box_radius(1.2, 3) - 0.461_538_46).abs() < 1e-6);
+    }
+
+    fn gradient() -> RgbImage {
+        RgbImage::from_fn(16, 8, |x, y| {
+            image::Rgb([x as u8 * 16, y as u8 * 32, (x * y) as u8 * 2])
+        })
+    }
+
+    #[test]
+    fn near_neutral_contrast_and_saturation_are_skipped() {
+        let img = gradient();
+        let near = Adjustments {
+            contrast: 1.005,
+            saturation: 0.996,
+            ..NEUTRAL
+        };
+        assert_eq!(apply(&img, &near), img);
+        // Without the skip these factors would still move some pixels.
+        assert_ne!(contrast(&img, 1.005), img);
+        assert_ne!(saturation(&img, 0.996), img);
+        let visible = Adjustments {
+            contrast: 1.2,
+            ..NEUTRAL
+        };
+        assert_ne!(apply(&img, &visible), img);
+    }
+
+    #[test]
+    fn presets_match_the_python_looks() {
+        let keys: Vec<&str> = PRESETS.iter().map(|(key, _)| *key).collect();
+        assert_eq!(
+            keys,
+            ["original", "soft", "vivid", "intense", "warm", "cool"]
+        );
+        assert_eq!(preset("original"), Some(NEUTRAL));
+        assert_eq!(preset("vivid"), Some(DEFAULT));
+        assert_eq!(preset("cool").unwrap().temperature, -0.35);
+        assert_eq!(preset("sepia"), None);
+        for (key, adj) in PRESETS {
+            assert_eq!(clamp(&json!(adj)), adj, "{key} is inside the slider ranges");
+        }
+    }
+
+    #[test]
+    fn hand_edited_colours_are_clamped_like_python() {
+        let values = json!({
+            "contrast": 9,
+            "saturation": "0.7",
+            "vibrance": null,
+            "sharpness": true,
+            "temperature": -4.5
+        });
+        assert_eq!(
+            clamp(&values),
+            Adjustments {
+                contrast: 2.0,
+                saturation: 0.7,
+                vibrance: DEFAULT.vibrance,
+                sharpness: 1.0,
+                temperature: -1.0,
+            }
+        );
+        assert_eq!(
+            clamp(&json!({"contrast": "nan"})).contrast,
+            DEFAULT.contrast
+        );
+        assert_eq!(
+            clamp(&json!({"contrast": "inf"})).contrast,
+            DEFAULT.contrast
+        );
+        assert_eq!(clamp(&json!({"contrast": [1]})).contrast, DEFAULT.contrast);
+        assert_eq!(clamp(&json!("rubbish")), DEFAULT);
+        assert_eq!(clamp(&json!({})), DEFAULT);
+    }
+
+    /// A GIF with distinct frames and mixed delays (0 = played at 100 ms).
+    fn animation(dir: &Path, count: u8) -> PathBuf {
+        use image::codecs::gif::GifEncoder;
+        use image::{Delay, Frame, Rgba, RgbaImage};
+        let path = dir.join("anim.gif");
+        let mut encoder = GifEncoder::new(std::fs::File::create(&path).unwrap());
+        for i in 0..count {
+            let picture = RgbaImage::from_fn(24, 12, |x, y| {
+                Rgba([i.wrapping_mul(9), (x * 10) as u8, (y * 20) as u8, 255])
+            });
+            let delay = [30, 50, 0, 120][i as usize % 4];
+            let frame = Frame::from_parts(picture, 0, 0, Delay::from_numer_denom_ms(delay, 1));
+            encoder.encode_frame(frame).unwrap();
+        }
+        drop(encoder);
+        path
+    }
+
+    #[test]
+    fn parallel_frames_keep_order_delays_and_pixels() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = animation(dir.path(), 30);
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        let adj = preset("warm").unwrap();
+        let (frames, durations) = adjust_frames(&source, &work, &adj, &Task::default()).unwrap();
+        let mut expected = Vec::new();
+        gif::visit_frames(&source, |_, frame| {
+            let rgb = image::DynamicImage::ImageRgba8(frame.image).to_rgb8();
+            expected.push((effective_delay(frame.delay_ms) as f64, apply(&rgb, &adj)));
+            Ok(true)
+        })
+        .unwrap();
+        assert_eq!(frames.len(), 30);
+        assert_eq!(durations[..4], [30.0, 50.0, 100.0, 120.0]);
+        for (index, path) in frames.iter().enumerate() {
+            assert_eq!(*path, work.join(format!("f{index:06}.png")));
+            let saved = image::open(path).unwrap().to_rgb8();
+            assert_eq!(saved, expected[index].1, "frame {index}");
+            assert_eq!(durations[index], expected[index].0, "delay {index}");
+        }
+    }
+
+    #[test]
+    fn a_frame_that_cannot_be_saved_fails_the_job() {
+        let dir = tempfile::tempdir().unwrap();
+        // More frames than the queue and the workers can hold together.
+        let source = animation(dir.path(), 40);
+        let missing = dir.path().join("missing");
+        let result = adjust_frames(&source, &missing, &NEUTRAL, &Task::default());
+        assert!(matches!(result, Err(Error::Msg(_))), "{result:?}");
+    }
+
+    #[test]
+    fn cancelling_stops_the_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = animation(dir.path(), 8);
+        let task = Task::default();
+        task.cancel();
+        let result = adjust_frames(&source, dir.path(), &NEUTRAL, &task);
+        assert!(matches!(result, Err(Error::Cancelled)));
     }
 
     #[test]

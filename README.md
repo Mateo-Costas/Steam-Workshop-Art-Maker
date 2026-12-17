@@ -2,10 +2,11 @@
 
 <div align="center">
 
+![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E?logo=rust&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey?logo=windows)
 ![AI](https://img.shields.io/badge/AI-Real--ESRGAN%20%7C%20Real--CUGAN%20%7C%20RIFE-orange)
-![Version](https://img.shields.io/badge/Version-2.2-blue)
+![Version](https://img.shields.io/badge/Version-3.0-blue)
 ![Lang](https://img.shields.io/badge/Lang-ES%20%7C%20EN%20%7C%20PT--BR-green)
 [![Tests](https://github.com/Mateo-Costas/Steam-Workshop-Art-Maker/actions/workflows/tests.yml/badge.svg)](https://github.com/Mateo-Costas/Steam-Workshop-Art-Maker/actions/workflows/tests.yml)
 
@@ -13,13 +14,27 @@
 
 Turn videos, GIFs and images into upload-ready pieces for the Artwork, Screenshot and Workshop showcases: every piece stays under Steam's 5 MB limit, all the pieces of a layout play in sync, and the trailer-byte patch is applied so Steam shows them at full size.
 
-[⬇ Download the .exe (Itch.io)](https://mxteoo7.itch.io/workshopart-pro) · [Releases](../../releases) · [⭐ Patreon](https://www.patreon.com/mxteoo7) · [Report a bug](../../issues/new)
+[⬇ Download the installer](../../releases/latest) · [Itch.io](https://mxteoo7.itch.io/workshopart-pro) · [⭐ Patreon](https://www.patreon.com/mxteoo7) · [Report a bug](../../issues/new)
 
 </div>
 
 ---
 
 The full app is free for personal use. The source is public so you can read and verify it, but it is **not** open source: see [LICENSE](LICENSE).
+
+---
+
+## What's new in v3.0
+
+A new desktop app: the same operations in a much lighter program.
+
+- **Rebuilt in Rust and Tauri**: the presets, encoders, quality search, file names and Steam steps are the same as in v2.2, but the app is ready in under a second (about 11 s before), uses about 150 MB of RAM (about 540 MB before) and the installer is under 3 MB (the old .exe was 166 MB).
+- **A real installer**: it installs for your Windows user only, so it needs no administrator rights, and uninstalling can also delete the downloaded tools and settings.
+- **Steam login in its own window**: the Upload Tool opens a Steam window where you log in yourself. WorkshopArt no longer reads Firefox cookies or a `steam_cookies.json` file, and your password never passes through its code.
+- **Cancel leaves nothing behind**: cancelling a video → GIF conversion deletes the half-written GIF, and the downloads of tools and AI models can be cancelled too.
+- **Everything in v2.2 is included**: verified downloads, safer inputs, faster fragmenting, color styles, saved sliders and the new-version notice (see below).
+
+The Python version (`main.py`, `src/`) stays in the repository and still runs from source.
 
 ---
 
@@ -95,8 +110,8 @@ The source is scaled to fill the layout and center-cropped (never stretched). Pr
 
 | | |
 |---|---|
-| **OS** | Windows 10 / 11 (64-bit) |
-| **Python** | 3.11 or newer (only to run from source) |
+| **OS** | Windows 10 / 11 (64-bit), with WebView2 (built into Windows; the installer fetches it if missing) |
+| **Python** | 3.11 or newer (only to run the Python version from source) |
 | **GPU** | Any Vulkan-capable GPU recommended for the AI (NVIDIA, AMD, Intel Arc). CPU works, slower. |
 | **Disk** | About 1 GB for the tools and models downloaded on first launch |
 | **Internet** | Needed on first launch for those downloads |
@@ -104,6 +119,8 @@ The source is scaled to fill the layout and center-cropped (never stretched). Pr
 ---
 
 ## Run from source
+
+The desktop app is built with Rust and Tauri: see [desktop/README.md](desktop/README.md). The Python version runs like this:
 
 ```bash
 git clone https://github.com/Mateo-Costas/Steam-Workshop-Art-Maker.git
@@ -171,7 +188,7 @@ $J('[name=file_type]').val(3);
 $J('[name=visibility]').val(0);
 ```
 
-The **Upload Tool** does all of this automatically with your Steam session in Firefox (read through `browser_cookie3`; current Chrome and Edge encrypt their cookies so other programs cannot read them) or a `steam_cookies.json` file next to the app. Close Firefox before uploading, and never share that file: it contains your Steam session.
+The **Upload Tool** does all of this automatically. In the desktop app you log in to Steam in the tool's own window, and WorkshopArt never sees your password. The Python version uses instead your Steam session in Firefox (read through `browser_cookie3`; current Chrome and Edge encrypt their cookies so other programs cannot read them) or a `steam_cookies.json` file next to the app. Close Firefox before uploading, and never share that file: it contains your Steam session.
 
 ---
 
@@ -210,7 +227,7 @@ Steam-Workshop-Art-Maker/
 ├── WorkshopArt.spec        # PyInstaller build
 ├── requirements.txt        # requirements-dev.txt adds pytest, pyflakes, PyInstaller
 ├── tests/                  # engine tests (pytest)
-├── desktop/                # Rust + Tauri build of the app (see desktop/README.md)
+├── desktop/                # the v3 desktop app in Rust + Tauri (see desktop/README.md)
 └── src/
     ├── app_paths.py        # app folders, version, tool lookup
     ├── config.py           # config.json
@@ -242,7 +259,7 @@ pip-audit -r requirements.txt     # known vulnerabilities in the dependencies
 pyinstaller WorkshopArt.spec      # -> dist/WorkshopArt.exe
 ```
 
-GitHub Actions runs the lint, the tests, the UI check and pip-audit on every pull request (`.github/workflows/tests.yml`).
+GitHub Actions runs the lint, the tests, the UI check and pip-audit on every pull request (`.github/workflows/tests.yml`). The desktop app's checks and installer build are described in [desktop/README.md](desktop/README.md).
 
 ---
 
@@ -282,7 +299,7 @@ Yes, for personal, non-commercial use. See [LICENSE](LICENSE).
 
 | Problem | Solution |
 |---|---|
-| Windows SmartScreen blocks the .exe | *More info → Run anyway*. The exe is not code-signed; the full source is here to verify it. |
+| Windows SmartScreen blocks the installer or the .exe | *More info → Run anyway*. They are not code-signed; the full source is here to verify them. |
 | First launch takes a while | The tools and models are being downloaded; progress is shown on the startup screen. |
 | "El SHA-256 no coincide" | The download was damaged or altered and was deleted. Check your connection (or proxy/antivirus) and try again. |
 | GPU not detected | Update the graphics drivers (Vulkan support is required). |
@@ -301,7 +318,7 @@ Yes, for personal, non-commercial use. See [LICENSE](LICENSE).
 - [gifski](https://github.com/ImageOptim/gifski) by Kornel Lesiński
 - [gifsicle](https://github.com/kohler/gifsicle) by Eddie Kohler
 - [FFmpeg](https://ffmpeg.org/), [OpenCV](https://opencv.org/), [Pillow](https://python-pillow.org/)
-- [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) by Tom Schimansky
+- [Tauri](https://tauri.app/) (desktop app), [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) by Tom Schimansky (Python version)
 
 ---
 

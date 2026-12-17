@@ -16,7 +16,9 @@ use wkart_engine::color::{self, Adjustments};
 use wkart_engine::encode::{self, VideoToGif};
 use wkart_engine::models::ModelManager;
 use wkart_engine::workspace::{self, name_of, stem_of};
-use wkart_engine::{file_size, frames, mb, quality, rife, shrink, split, Engine, Error, Task};
+use wkart_engine::{
+    file_size, frames, mb, quality, rife, setup, shrink, split, Engine, Error, Task,
+};
 
 use crate::logging::SUCCESS;
 use crate::state::{lock, AppState};
@@ -113,10 +115,12 @@ pub fn keyed(key: &str) -> Error {
 pub fn error_text(error: Error) -> String {
     match error {
         Error::Cancelled => CANCELLED.to_string(),
-        Error::Msg(text) => match KNOWN_ERRORS.iter().find(|(message, _)| *message == text) {
-            Some((_, key)) => format!("i18n:{key}"),
-            None => text,
-        },
+        Error::Msg(text) | Error::Integrity(text) => {
+            match KNOWN_ERRORS.iter().find(|(message, _)| *message == text) {
+                Some((_, key)) => format!("i18n:{key}"),
+                None => text,
+            }
+        }
     }
 }
 
@@ -191,7 +195,7 @@ pub struct Fragmented {
 }
 
 /// `{'contrast': 1.5, ...}`: the colour values as the Python log printed them.
-fn adjustments_text(adj: &Adjustments) -> String {
+pub(crate) fn adjustments_text(adj: &Adjustments) -> String {
     format!(
         "{{'contrast': {}, 'saturation': {}, 'vibrance': {}, 'sharpness': {}, 'temperature': {}}}",
         py_float(adj.contrast),
@@ -358,7 +362,7 @@ pub async fn job_convert(
         let mut result = encode::convert_video_to_gif(engine, &source, &output, &opts, task)
             .map_err(|e| match e {
                 Error::Cancelled => e,
-                Error::Msg(text) => {
+                Error::Msg(text) | Error::Integrity(text) => {
                     log::warn!("{text}");
                     keyed("err_convert")
                 }
@@ -529,6 +533,25 @@ pub async fn job_download_models(app: AppHandle) -> Result<Downloaded, String> {
             models,
             dir: manager.models_dir,
         })
+    })
+    .await
+}
+
+/// Download and install RIFE the first time "Mejorar animación" is used
+/// (`download_rife` in `ui/logic/processing.py`). `true` once it is ready.
+#[tauri::command]
+pub async fn job_download_rife(app: AppHandle) -> Result<bool, String> {
+    let handle = app.clone();
+    run(&app, Sink::Status, move |engine, task| {
+        let work = engine.paths().make_temp_dir("wkart_rife_dl_")?;
+        setup::install_rife(engine, work.path(), task)?;
+        drop(work);
+        if !setup::rife_installed(engine) {
+            return Err(keyed("rife_install_failed"));
+        }
+        status(&handle, "rife_ready", Some(100.0), "✅");
+        log::info!(target: SUCCESS, "RIFE instalado");
+        Ok(true)
     })
     .await
 }

@@ -22,6 +22,7 @@
 .brand { display: flex; align-items: baseline; gap: var(--xs); }
 .header-tools { display: flex; align-items: center; gap: var(--sm); }
 #help-btn { width: 90px; }
+#update-btn { --btn-fg: #0d1117; min-width: 120px; margin-left: var(--md); align-self: center; }
 #scale-select { width: 84px; height: 30px; font-size: var(--fs-caption); }
 #lang-switch button { height: 26px; min-width: 40px; font-size: var(--fs-small); }
 
@@ -86,6 +87,8 @@
 .field select { width: 100%; }
 .model-scores { margin: 0 var(--sm) var(--sm); min-height: 14px; }
 .slider-row { margin: 0 var(--sm) 10px; }
+.style-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 var(--sm) var(--sm); }
+.style-chips .btn { min-width: 0; color: var(--text-secondary); }
 .slider-row .labels { display: flex; justify-content: space-between; margin-bottom: 4px; }
 .color-preview {
   width: 300px; height: 170px; margin: 0 var(--sm) var(--sm); border-radius: 8px;

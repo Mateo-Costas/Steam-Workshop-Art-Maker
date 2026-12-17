@@ -6,7 +6,7 @@
 //! Steam profile stay in sync.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
@@ -58,6 +58,8 @@ pub fn shrink_batch_to_size_cap(
             source: (*p).clone(),
             filters: String::new(),
             output: work.path().join(format!("{i:02}_{}_opt.gif", stem_of(p))),
+            canvas: String::new(),
+            pixels: pixels(p),
         })
         .collect();
     task.report(&format!(
@@ -114,4 +116,11 @@ pub fn shrink_batch_to_size_cap(
                 .map(|(_, dst)| dst.clone())
         })
         .collect())
+}
+
+/// Canvas area of a GIF (0 if unreadable): bigger files are encoded first.
+fn pixels(path: &Path) -> u64 {
+    gif::read_timing(path)
+        .map(|timing| u64::from(timing.width) * u64::from(timing.height))
+        .unwrap_or(0)
 }

@@ -17,8 +17,10 @@ use crate::{net, AppPaths, Config, Result, Task};
 
 pub const ESRGAN_URL: &str =
     "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip";
+pub const ESRGAN_SHA256: &str = "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d";
 pub const CUGAN_URL: &str =
     "https://github.com/nihui/realcugan-ncnn-vulkan/releases/download/20220728/realcugan-ncnn-vulkan-20220728-windows.zip";
+pub const CUGAN_SHA256: &str = "c6e08d46c11704b1e3a1ada9ddd591cb5005f52f132136c8633ba25def400e01";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -352,6 +354,7 @@ impl ModelManager {
                     "Real-ESRGAN",
                     &task.scaled(5.0, 0.45),
                     Duration::from_secs(90),
+                    Some(ESRGAN_SHA256),
                 )?;
                 report("Extrayendo Real-ESRGAN...", 50.0);
                 self.extract_esrgan(&zip)?;
@@ -364,6 +367,7 @@ impl ModelManager {
                         "Real-CUGAN",
                         &task.scaled(55.0, 0.40),
                         Duration::from_secs(90),
+                        Some(CUGAN_SHA256),
                     )?;
                     report("Extrayendo Real-CUGAN...", 95.0);
                     self.extract_cugan(&zip)
@@ -395,7 +399,7 @@ impl ModelManager {
             if file.is_dir() {
                 continue;
             }
-            let Some(name) = base_name(&file.name().map_err(zip_err)?) else {
+            let Some(name) = safe_member_name(&file.name().map_err(zip_err)?) else {
                 continue;
             };
             let lower = name.to_lowercase();
@@ -426,19 +430,21 @@ impl ModelManager {
                 continue;
             }
             let full = file.name().map_err(zip_err)?.to_string();
-            let parts: Vec<&str> = full.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+            let parts = member_parts(&full);
+            let Some(name) = safe_member_name(&full) else {
+                continue;
+            };
             if parts.len() < 2 {
                 continue;
             }
-            let name = parts[parts.len() - 1];
             let folder = parts[parts.len() - 2];
             let lower = name.to_lowercase();
             let dest = if families.contains(&folder)
                 && (name.ends_with(".bin") || name.ends_with(".param"))
             {
-                self.paths.data_dir.join(folder).join(name)
+                self.paths.data_dir.join(folder).join(&name)
             } else if lower.ends_with(".exe") || lower.ends_with(".dll") {
-                self.paths.data_dir.join(name)
+                self.paths.data_dir.join(&name)
             } else {
                 continue;
             };
@@ -456,12 +462,32 @@ pub(crate) fn open_zip(path: &Path) -> Result<zip::ZipArchive<std::fs::File>> {
     zip::ZipArchive::new(std::fs::File::open(path)?).map_err(zip_err)
 }
 
-pub(crate) fn base_name(member: &str) -> Option<String> {
-    member
-        .rsplit(['/', '\\'])
-        .next()
-        .filter(|n| !n.is_empty())
-        .map(str::to_string)
+/// Path components of an archive member, with either kind of separator
+/// (`PurePosixPath(...).parts`: empty and `.` components dropped).
+pub(crate) fn member_parts(member: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = member
+        .split(['/', '\\'])
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    if member.starts_with(['/', '\\']) {
+        parts.insert(0, "/");
+    }
+    parts
+}
+
+/// File name of an archive member, or `None` if it is unsafe to write.
+///
+/// Archive paths are untrusted: only the last component is kept and it must
+/// be a plain file name (`..`, `C:x.exe` or `x.exe:stream` are rejected).
+pub(crate) fn safe_member_name(member: &str) -> Option<String> {
+    if member.ends_with(['/', '\\']) {
+        return None; // a folder entry
+    }
+    let name = *member_parts(member).last()?;
+    let mut chars = name.chars();
+    let plain = chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ' ' | '-'));
+    plain.then(|| name.to_string())
 }
 
 pub(crate) fn write_member(reader: &mut impl std::io::Read, dest: &Path) -> Result<()> {
@@ -495,6 +521,69 @@ mod tests {
             model_info("cugan-se-3x-no-denoise").engine,
             EngineKind::Realcugan
         );
+    }
+
+    #[test]
+    fn archive_member_names() {
+        for (member, expected) in [
+            (
+                "pkg/realcugan-ncnn-vulkan.exe",
+                Some("realcugan-ncnn-vulkan.exe"),
+            ),
+            (
+                "pkg\\models-se\\up2x-no-denoise.bin",
+                Some("up2x-no-denoise.bin"),
+            ),
+            ("../../evil.exe", Some("evil.exe")), // folders are dropped...
+            ("pkg/..", None),                     // ...and dot names refused
+            ("C:evil.exe", None),                 // drive-relative path
+            ("pkg/ffmpeg.exe:stream", None),      // NTFS alternate data stream
+            ("pkg/", None),
+            ("pkg/.hidden.dll", None),
+        ] {
+            assert_eq!(safe_member_name(member).as_deref(), expected, "{member}");
+        }
+        assert_eq!(
+            member_parts("pkg\\models-se\\up2x.bin"),
+            ["pkg", "models-se", "up2x.bin"]
+        );
+        assert_eq!(
+            member_parts("pkg/./rife-v4//flownet.bin"),
+            ["pkg", "rife-v4", "flownet.bin"]
+        );
+    }
+
+    #[test]
+    fn pinned_downloads_carry_a_sha256() {
+        use crate::encode::GIFSICLE_DOWNLOADS;
+        use crate::setup::{GIFSKI_FALLBACK_SHA256, RIFE_SHA256};
+        let pins = [
+            ESRGAN_SHA256,
+            CUGAN_SHA256,
+            RIFE_SHA256,
+            GIFSKI_FALLBACK_SHA256,
+        ];
+        for value in pins
+            .into_iter()
+            .chain(GIFSICLE_DOWNLOADS.iter().map(|(_, h)| *h))
+        {
+            assert_eq!(net::normalize_sha256(value).unwrap(), value);
+        }
+        use crate::setup::{FFMPEG_SUMS_URL, FFMPEG_URL, GIFSKI_FALLBACK_URL, RIFE_URL};
+        let urls = [
+            ESRGAN_URL,
+            CUGAN_URL,
+            RIFE_URL,
+            FFMPEG_URL,
+            FFMPEG_SUMS_URL,
+            GIFSKI_FALLBACK_URL,
+        ];
+        for url in urls
+            .into_iter()
+            .chain(GIFSICLE_DOWNLOADS.iter().map(|(u, _)| *u))
+        {
+            assert!(url.starts_with("https://"), "{url}");
+        }
     }
 
     #[test]

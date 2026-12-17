@@ -102,8 +102,14 @@
     async function validate() {
       const raw = entry.value.trim();
       if (!raw) return;
-      App.configSet("ui.steam_vanity", raw);
       const job = ++asked;
+      // Only steamcommunity.com profiles are fetched.
+      if (!(await invoke("steam_profile_url", { raw }))) {
+        if (job === asked && result.isConnected) show("❌ " + t("profile_bad_url"), "c-danger");
+        return;
+      }
+      if (job !== asked) return;
+      App.configSet("ui.steam_vanity", raw);
       show(t("profile_checking"));
       let answer;
       try {

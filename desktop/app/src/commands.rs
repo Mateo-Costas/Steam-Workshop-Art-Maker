@@ -8,6 +8,7 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use base64::Engine as _;
 use image::RgbImage;
@@ -21,6 +22,7 @@ use wkart_engine::media::{self, MediaInfo};
 use wkart_engine::models::{self, ModelManager};
 use wkart_engine::presets::{self, Preset};
 use wkart_engine::steam::{self, ProfileError};
+use wkart_engine::updates::{self, Release};
 use wkart_engine::workspace::{self, name_of};
 use wkart_engine::{export, file_size, gpu, mb, quality, rife, setup, Engine};
 
@@ -40,6 +42,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
     tauri::generate_handler![
         app_info,
         set_config,
+        save_colors,
+        color_style,
+        check_for_update,
         log_ui,
         log_history,
         run_setup,
@@ -56,6 +61,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         open_url,
         reveal_path,
         steam_profile,
+        steam_profile_url,
         file_sizes,
         rife_info,
         report_get,
@@ -72,6 +78,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         jobs::job_pipeline,
         jobs::job_optimize,
         jobs::job_download_models,
+        jobs::job_download_rife,
         uploader::open_upload_tool,
         uploader::upload_init,
         uploader::upload_presets,
@@ -128,6 +135,16 @@ pub struct AppInfo {
     app_dir: PathBuf,
     logs_dir: PathBuf,
     steam_upload_url: &'static str,
+    colors: ColorSettings,
+}
+
+/// The colour sliders of step 2: their ranges, the one-click styles and the
+/// values the user left them at (config `ui.colors`).
+#[derive(Serialize)]
+pub struct ColorSettings {
+    ranges: [(&'static str, f64, f64); 5],
+    styles: Vec<&'static str>,
+    saved: Adjustments,
 }
 
 #[tauri::command]
@@ -139,7 +156,52 @@ pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
         app_dir: state.engine.paths().app_dir.clone(),
         logs_dir: state.engine.paths().logs_dir.clone(),
         steam_upload_url: presets::STEAM_UPLOAD_URL,
+        colors: ColorSettings {
+            ranges: color::RANGES,
+            styles: color::PRESETS.iter().map(|(key, _)| *key).collect(),
+            saved: color::clamp(&state.engine.config.get("ui.colors").unwrap_or(Value::Null)),
+        },
     }
+}
+
+/// Remember the colour sliders (`ui.colors`), rounded to 3 decimals and clamped.
+#[tauri::command]
+pub fn save_colors(state: State<'_, AppState>, values: Value) -> Adjustments {
+    let round = |value: f64| (value * 1000.0).round() / 1000.0;
+    let adj = color::clamp(&values);
+    let saved = Adjustments {
+        contrast: round(adj.contrast),
+        saturation: round(adj.saturation),
+        vibrance: round(adj.vibrance),
+        sharpness: round(adj.sharpness),
+        temperature: round(adj.temperature),
+    };
+    state.engine.config.set("ui.colors", json!(saved));
+    saved
+}
+
+/// The slider values of one-click style `key` (`color::PRESETS`).
+#[tauri::command]
+pub fn color_style(key: String) -> Result<Adjustments, String> {
+    let adj = color::preset(&key).ok_or_else(|| format!("Estilo de color desconocido: {key}"))?;
+    log::info!(target: UI, "Estilo de color: {key} {}", jobs::adjustments_text(&adj));
+    Ok(adj)
+}
+
+/// The newer release to announce, if any: at most one request a day unless
+/// `force`, none when the user turned the notice off (`updates.check`).
+#[tauri::command]
+pub async fn check_for_update(
+    state: State<'_, AppState>,
+    force: bool,
+) -> Result<Option<Release>, String> {
+    let engine = engine(&state);
+    blocking(move || {
+        updates::check_for_update(&engine.config, APP_VERSION, force, || {
+            updates::latest_release(Duration::from_secs(8))
+        })
+    })
+    .await
 }
 
 /// Change one setting (`ui.language`, `ui.steam_vanity`...); it is saved at once.
@@ -591,12 +653,28 @@ pub fn file_sizes(paths: Vec<PathBuf>) -> Vec<f64> {
     paths.iter().map(|p| mb(file_size(p))).collect()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RifeInfo {
+    /// Best installed model; `None` when RIFE is not installed.
+    model: Option<String>,
+    /// Size of the download offered when it is missing.
+    download_mb: u32,
+}
+
 /// Is RIFE installed, and with which model.
 #[tauri::command]
-pub fn rife_info(state: State<'_, AppState>) -> Option<String> {
+pub fn rife_info(state: State<'_, AppState>) -> RifeInfo {
     let engine = &state.engine;
-    engine.paths().find_tool("rife-ncnn-vulkan")?;
-    rife::find_model(engine).map(|(name, _)| name)
+    let model = engine
+        .paths()
+        .find_tool("rife-ncnn-vulkan")
+        .and_then(|_| rife::find_model(engine))
+        .map(|(name, _)| name);
+    RifeInfo {
+        model,
+        download_mb: setup::RIFE_DOWNLOAD_MB,
+    }
 }
 
 // ----------------------------------------------------------------------
@@ -610,9 +688,17 @@ pub struct ProfileAnswer {
     online: bool,
     avatar: Option<String>,
     level: Option<u32>,
-    /// `steam_unreachable`, `steam_bad_answer` or `profile_unavailable`.
+    /// `profile_bad_url`, `steam_unreachable`, `steam_bad_answer` or
+    /// `profile_unavailable`.
     error: Option<&'static str>,
     detail: Option<String>,
+}
+
+/// Canonical steamcommunity.com URL of what the user typed, or `None` when it
+/// is not a Steam profile (nothing is fetched).
+#[tauri::command]
+pub fn steam_profile_url(raw: String) -> Option<String> {
+    steam::profile_url(&raw)
 }
 
 /// Look up a public Steam profile (name, avatar, level).
@@ -623,7 +709,12 @@ pub async fn steam_profile(
     with_avatar: bool,
 ) -> Result<ProfileAnswer, String> {
     blocking(move || {
-        let url = steam::profile_url(&raw);
+        let Some(url) = steam::profile_url(&raw) else {
+            return ProfileAnswer {
+                error: Some("profile_bad_url"),
+                ..ProfileAnswer::default()
+            };
+        };
         let mut answer = ProfileAnswer {
             url: url.clone(),
             ..ProfileAnswer::default()
@@ -633,12 +724,13 @@ pub async fn steam_profile(
                 answer.name = Some(profile.name);
                 answer.online = profile.online;
                 if with_avatar && !profile.avatar_url.is_empty() {
-                    answer.avatar = steam::fetch_avatar(&profile.avatar_url).map(|bytes| {
-                        format!(
-                            "data:image/jpeg;base64,{}",
-                            base64::engine::general_purpose::STANDARD.encode(bytes)
-                        )
-                    });
+                    answer.avatar =
+                        steam::fetch_avatar(&profile.avatar_url).map(|(bytes, mime)| {
+                            format!(
+                                "data:{mime};base64,{}",
+                                base64::engine::general_purpose::STANDARD.encode(bytes)
+                            )
+                        });
                 }
                 if with_level {
                     answer.level = steam::fetch_level(&url);

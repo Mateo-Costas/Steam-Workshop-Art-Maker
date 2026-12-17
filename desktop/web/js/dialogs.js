@@ -13,7 +13,7 @@
    * footer, and a button's `onClick(close, button)` replaces closing with its
    * `value`. Resolves with the value passed to close() (undefined on Escape).
    */
-  function modal({ title, width, height, build, buttons, onEscape, closable = true }) {
+  function modal({ title, width, height, build, buttons, footStart, onEscape, closable = true }) {
     return new Promise((resolve) => {
       const previousFocus = document.activeElement;
       const body = el("div.modal-body");
@@ -41,6 +41,7 @@
       box.append(head, body);
       if (build) build(body, close);
       if (buttons && buttons.length) {
+        if (footStart) foot.append(footStart);
         for (const spec of buttons) {
           foot.append(el("button.btn" + (spec.cls ? "." + spec.cls.split(" ").join(".") : ""), {
             text: spec.text,

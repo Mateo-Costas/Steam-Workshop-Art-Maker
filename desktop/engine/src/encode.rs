@@ -13,9 +13,16 @@ use crate::{file_size, mb, net, Engine, Error, Result, Task};
 pub const PALETTE_FILTER: &str =
     "split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a";
 
-const GIFSICLE_URLS: &[&str] = &[
-    "https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.95-win64.zip",
-    "https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.94-win64.zip",
+/// gifsicle builds and their SHA-256, newest first.
+pub(crate) const GIFSICLE_DOWNLOADS: &[(&str, &str)] = &[
+    (
+        "https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.95-win64.zip",
+        "7e47dd0bfd5ee47f911464c57faeed89a8709a7625dd1c449b16579889539ee8",
+    ),
+    (
+        "https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.94-win64.zip",
+        "b3e3a9e0c8ade061b5b2ef13cad3d4ad57466400552a78ed285ed0c3f97a5141",
+    ),
 ];
 
 /// ffmpeg scale expression that never distorts the image.
@@ -93,6 +100,7 @@ pub fn convert_video_to_gif(
         format_fps(fps)
     );
     let out = tool::run(&ffmpeg, &args, Duration::from_secs(900), None, Some(task));
+    discard_if_cancelled(&out, output);
     task.check()?;
     if !out.ok() || !output.exists() {
         log::error!("Error convirtiendo video: {}", tail300(&out.stderr));
@@ -137,6 +145,13 @@ pub fn concat_script(frames: &[PathBuf], durations_ms: &[f64]) -> (String, Vec<S
         (py_round(last / 10.0, 0) as i64).max(2) as u32
     };
     (text, filters, final_delay_cs)
+}
+
+/// Delete the half-written GIF of an encode that Cancel stopped.
+fn discard_if_cancelled(out: &tool::ToolOutput, output: &Path) {
+    if out.cancelled {
+        let _ = std::fs::remove_file(output);
+    }
 }
 
 /// Encode image files (any names, same size) into one GIF with ffmpeg.
@@ -188,6 +203,7 @@ pub fn encode_frames_to_gif(
         .args(["-loop", "0"])
         .arg(output);
     let out = tool::run(&ffmpeg, &args, Duration::from_secs(900), None, Some(task));
+    discard_if_cancelled(&out, output);
     task.check()?;
     if !out.ok() || !output.exists() {
         log::error!("Error creando GIF: {}", tail300(&out.stderr));
@@ -244,10 +260,18 @@ fn gifsicle(engine: &Engine) -> Option<PathBuf> {
         return None;
     }
     let dest = engine.paths().data_dir.join("gifsicle.exe");
-    for url in GIFSICLE_URLS {
+    let work = engine.paths().make_temp_dir("wkart_gifsicle_").ok()?;
+    for (url, sha256) in GIFSICLE_DOWNLOADS {
         let result = (|| -> Result<()> {
-            let zip_bytes = net::get_bytes(url, Duration::from_secs(30))?;
-            net::extract_zip_member(&zip_bytes, "gifsicle.exe", &dest)?;
+            let archive = net::download_file(
+                url,
+                &work.path().join("gifsicle.zip"),
+                "gifsicle",
+                &Task::default(),
+                Duration::from_secs(30),
+                Some(sha256),
+            )?;
+            crate::setup::extract_member(&archive, "gifsicle.exe", &dest)?;
             Ok(())
         })();
         match result {
@@ -294,6 +318,71 @@ pub fn try_gifsicle_optimize(engine: &Engine, gif_path: &Path, task: &Task) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
+    /// An engine on the test home (WKART_HOME, the app folder or PATH) with a
+    /// scratch configuration; `None` when ffmpeg cannot be found.
+    fn tool_engine(dir: &Path) -> Option<Engine> {
+        crate::paths::get().find_tool("ffmpeg")?;
+        let config = crate::Config::load(&dir.join("config.json"));
+        Some(Engine::new(Arc::new(config)))
+    }
+
+    /// A task that is already cancelled: ffmpeg is killed as soon as it starts.
+    fn cancelled_task() -> Task {
+        let task = Task::default();
+        task.cancel();
+        task
+    }
+
+    /// Runs when ffmpeg can be found.
+    #[test]
+    fn a_cancelled_video_conversion_leaves_no_partial_gif() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(engine) = tool_engine(dir.path()) else {
+            eprintln!("ffmpeg not found: skipped");
+            return;
+        };
+        let output = dir.path().join("out.gif");
+        std::fs::write(&output, b"GIF89a half-written").unwrap();
+        let opts = VideoToGif {
+            fps: 10.0,
+            ..Default::default()
+        };
+        let result = convert_video_to_gif(
+            &engine,
+            &dir.path().join("clip.mp4"),
+            &output,
+            &opts,
+            &cancelled_task(),
+        );
+        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+        assert!(!output.exists());
+    }
+
+    /// Runs when ffmpeg can be found.
+    #[test]
+    fn a_cancelled_frame_encode_leaves_no_partial_gif() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(engine) = tool_engine(dir.path()) else {
+            eprintln!("ffmpeg not found: skipped");
+            return;
+        };
+        let output = dir.path().join("out.gif");
+        std::fs::write(&output, b"GIF89a half-written").unwrap();
+        let frames = vec![dir.path().join("frame_000001.png")];
+        let result = encode_frames_to_gif(
+            &engine,
+            &frames,
+            &output,
+            Some(10.0),
+            None,
+            None,
+            &cancelled_task(),
+        );
+        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+        assert!(!output.exists());
+    }
 
     #[test]
     fn scale_filters() {

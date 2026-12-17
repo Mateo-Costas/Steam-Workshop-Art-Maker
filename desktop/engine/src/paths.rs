@@ -112,6 +112,25 @@ impl AppPaths {
     }
 }
 
+/// Absolute path of a Windows system program, e.g. `["icacls.exe"]`.
+///
+/// Running "powershell" by bare name lets Windows pick a file of that name
+/// from the app folder or the current directory first; the full System32
+/// path avoids that. Falls back to the bare name if it is missing.
+pub fn windows_tool(parts: &[&str]) -> PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .filter(|root| !root.is_empty())
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let candidate = parts
+        .iter()
+        .fold(root.join("System32"), |path, part| path.join(part));
+    if candidate.exists() {
+        candidate
+    } else {
+        PathBuf::from(parts.last().copied().unwrap_or_default())
+    }
+}
+
 /// Install the folder layout for the whole process (first call wins).
 pub fn init(paths: AppPaths) -> &'static AppPaths {
     PATHS.get_or_init(|| paths)
@@ -124,8 +143,20 @@ pub fn get() -> &'static AppPaths {
 
 #[cfg(test)]
 mod tests {
-    use super::AppPaths;
+    use super::{windows_tool, AppPaths};
     use std::path::Path;
+
+    #[test]
+    #[cfg(windows)]
+    fn system_programs_run_from_system32() {
+        let powershell = windows_tool(&["WindowsPowerShell", "v1.0", "powershell.exe"]);
+        assert!(powershell.is_absolute(), "{}", powershell.display());
+        assert!(powershell.ends_with(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
+        assert_eq!(
+            windows_tool(&["no-such-tool.exe"]),
+            Path::new("no-such-tool.exe")
+        );
+    }
 
     #[test]
     #[cfg(windows)]

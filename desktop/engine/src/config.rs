@@ -35,7 +35,21 @@ pub fn defaults() -> Value {
             "language": "ES",
             "is_anime": true,
             "scale": 100,
-            "recent_files": []
+            "recent_files": [],
+            // Last values of the step-2 colour sliders (restored on launch).
+            "colors": {
+                "contrast": 1.5,
+                "saturation": 1.3,
+                "vibrance": 0.0,
+                "sharpness": 0.0,
+                "temperature": 0.0
+            }
+        },
+        // New-version notice (see updates.rs); "check": false turns it off.
+        "updates": {
+            "check": true,
+            "last_check": 0,
+            "latest": {}
         }
     })
 }

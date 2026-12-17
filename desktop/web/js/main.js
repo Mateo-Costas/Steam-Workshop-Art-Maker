@@ -234,6 +234,33 @@
       if (pct !== App.scale) Dialogs.info(t("font_scale"), t("restart_for_scale"));
     });
     $("help-btn").addEventListener("click", showHelp);
+    $("update-btn").addEventListener("click", () => {
+      if (updateRelease) invoke("open_url", { url: updateRelease.url }).catch(() => {});
+    });
+  }
+
+  // ------------------------------------------------------ new version
+  /** Newer release found by check_for_update ({ version, url }). */
+  let updateRelease = null;
+
+  /** _check_for_updates: ask the backend (at most once a day unless `force`). */
+  async function checkForUpdates(force) {
+    let release = null;
+    try {
+      release = await invoke("check_for_update", { force });
+    } catch (error) {
+      return; // the backend already logged why
+    }
+    if (release) showUpdate(release, true);
+  }
+
+  /** _show_update: the green header button and, when `announce`, a log line. */
+  function showUpdate(release, announce) {
+    updateRelease = release;
+    const button = $("update-btn");
+    button.textContent = t("update_available", { version: release.version });
+    button.hidden = false;
+    if (announce) App.log("INFO", t("update_log", { version: release.version, url: release.url }));
   }
 
   function paintLanguage() {
@@ -246,6 +273,7 @@
     I18n.setLanguage(lang);
     await App.configSet("ui.language", lang);
     paintLanguage();
+    if (updateRelease) showUpdate(updateRelease, false);
     buildSteps();
     resetIndicators();
     App.selectStep(0);
@@ -276,7 +304,11 @@
         body.style.display = "flex";
         body.append(el("div.help-text.selectable", { text: t("help_text", { version: App.info.version }), tabindex: "0" }));
       },
-      buttons: [{ text: t("close_btn"), cls: "accent", value: true }],
+      footStart: WA.checkBox(t("check_updates"), App.configGet("updates.check", true), (on) => {
+        App.configSet("updates.check", on);
+        if (on) checkForUpdates(true);
+      }),
+      buttons: [{ text: t("close_btn"), cls: "accent push", value: true }],
     });
   }
 
@@ -397,6 +429,7 @@
     $("app").hidden = false;
     App.selectStep(0);
     setTimeout(App.checkSystem, 200);
+    setTimeout(() => checkForUpdates(false), 4000);
   }
 
   document.addEventListener("DOMContentLoaded", () => {

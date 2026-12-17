@@ -11,16 +11,21 @@
   /** GIFs never go past 50 FPS (gif_utils.MAX_GIF_FPS). */
   const MAX_GIF_FPS = 50;
 
+  // Ranges come from the engine (color::RANGES), App.info.colors.ranges.
   const SLIDERS = [
-    { key: "contrast", min: 0.5, max: 2, fmt: "{v:.1f}", color: "var(--accent)" },
-    { key: "saturation", min: 0.5, max: 2, fmt: "{v:.1f}", color: "var(--accent)" },
-    { key: "vibrance", min: 0, max: 1, fmt: "{v:.2f}", color: "#a855f7" },
-    { key: "sharpness", min: 0, max: 1, fmt: "{v:.2f}", color: "#f59e0b" },
-    { key: "temperature", min: -1, max: 1, fmt: "{v:+.2f}", color: "#ef4444" },
+    { key: "contrast", fmt: "{v:.1f}", color: "var(--accent)" },
+    { key: "saturation", fmt: "{v:.1f}", color: "var(--accent)" },
+    { key: "vibrance", fmt: "{v:.2f}", color: "#a855f7" },
+    { key: "sharpness", fmt: "{v:.2f}", color: "#f59e0b" },
+    { key: "temperature", fmt: "{v:+.2f}", color: "#ef4444" },
   ];
 
-  // Values that outlive a rebuild of the step (the Python app kept them as tk variables).
+  // Values that outlive a rebuild of the step (the Python app kept them as tk
+  // variables); they start where the user left them (config ui.colors).
   const adjust = { contrast: 1.5, saturation: 1.3, vibrance: 0, sharpness: 0, temperature: 0 };
+  let savedLoaded = false;
+  /** Slider widgets of the current build, by key: { input, paint }. */
+  let sliders = {};
   let useGpu = true;
   let enhanceColors = true;
   let chosenModel = "";
@@ -43,6 +48,10 @@
 
   // ------------------------------------------------------------------ build
   function build(target) {
+    if (!savedLoaded) {
+      Object.assign(adjust, App.info.colors.saved);
+      savedLoaded = true;
+    }
     modelSelect = el("select", { "aria-label": t("ai_model") });
     modelSelect.addEventListener("change", () => {
       chosenModel = modelSelect.value;
@@ -65,6 +74,7 @@
       el("div.section-label", { dataset: { i18n: "live_preview" } }),
       previewBox,
       el("div.section-label", { dataset: { i18n: "color_adjustments" } }),
+      styleChips(),
       ...SLIDERS.map(sliderRow));
 
     const actions = [
@@ -87,7 +97,46 @@
     }
   }
 
-  function sliderRow({ key, min, max, fmt, color }) {
+  /** One-click looks (color::PRESETS); texts: color_style_<key>, tip_color_style_<key>. */
+  function styleChips() {
+    return el("div.style-chips", {}, ...App.info.colors.styles.map((key) => el("button.btn.outline.tiny", {
+      type: "button",
+      dataset: { i18n: "color_style_" + key, i18nTip: "tip_color_style_" + key },
+      onclick: () => applyStyle(key),
+    })));
+  }
+
+  /** apply_color_preset: move the five sliders to the look (the backend logs it). */
+  async function applyStyle(key) {
+    let values;
+    try {
+      values = await invoke("color_style", { key });
+    } catch (error) {
+      App.log("ERROR", WA.errorText(error));
+      return;
+    }
+    Object.assign(adjust, values);
+    Object.entries(sliders).forEach(([name, { input, paint }]) => {
+      input.value = adjust[name];
+      paint();
+    });
+    schedulePreview();
+    saveColors();
+  }
+
+  /**
+   * Remember the sliders (ui.colors). The Python app saved 800 ms after the
+   * last move and again on closing; saving when a slider is let go (its
+   * "change" event) or a style is picked leaves nothing pending at close.
+   */
+  function saveColors() {
+    invoke("save_colors", { values: { ...adjust } }).catch((error) => {
+      App.log("WARNING", "No se pudieron guardar los ajustes de color: " + WA.errorText(error));
+    });
+  }
+
+  function sliderRow({ key, fmt, color }) {
+    const [, min, max] = App.info.colors.ranges.find(([name]) => name === key);
     const value = el("span.caption.muted");
     const input = el("input", { type: "range", min, max, step: "any", "aria-label": t(key) });
     input.value = adjust[key];
@@ -101,6 +150,8 @@
       paint();
       schedulePreview();
     });
+    input.addEventListener("change", saveColors);
+    sliders[key] = { input, paint };
     paint();
     return el("div.slider-row", {},
       el("div.labels", {}, el("span.small", { dataset: { i18n: key } }), value),
@@ -378,6 +429,12 @@
     await adopt(await App.runJob(title, "🎬", "job_convert", { source: file.path, options }));
   }
 
+  /** download_rife: RIFE is downloaded (once, verified) the first time it is used. */
+  async function downloadRife(title, mb) {
+    if (!(await Dialogs.ask(title, t("rife_download_confirm", { mb })))) return false;
+    return (await App.runJob(title, "📥", "job_download_rife", {})) === true;
+  }
+
   /** enhance_animation: RIFE frame interpolation (2x or 4x frames). */
   async function rifeDialog() {
     if (!App.requireFile()) return;
@@ -386,9 +443,9 @@
       Dialogs.warn(title, t("rife_needs_animation"));
       return;
     }
-    const model = await invoke("rife_info");
+    const { model, downloadMb } = await invoke("rife_info");
     if (!model) {
-      Dialogs.error(title, t("rife_missing"));
+      if (await downloadRife(title, downloadMb)) rifeDialog();
       return;
     }
     const source = App.file.path;

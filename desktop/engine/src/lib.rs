@@ -25,6 +25,7 @@ pub mod shrink;
 pub mod split;
 pub mod steam;
 pub mod tool;
+pub mod updates;
 pub mod workspace;
 
 use std::fmt;
@@ -41,11 +42,13 @@ pub const FRAGMENT_MAX_BYTES: u64 = STEAM_MAX_BYTES - 16 * 1024;
 
 /// Engine error. `Cancelled` is the user pressing "Cancel"; everything else
 /// carries a message that is shown to the user as is (in Spanish, like the
-/// original application).
+/// original application). `Integrity` is a download that is incomplete or
+/// does not match its expected SHA-256 (`IntegrityError` in `downloads.py`).
 #[derive(Debug)]
 pub enum Error {
     Cancelled,
     Msg(String),
+    Integrity(String),
 }
 
 impl Error {
@@ -58,7 +61,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Cancelled => f.write_str("Cancelado por el usuario"),
-            Error::Msg(text) => f.write_str(text),
+            Error::Msg(text) | Error::Integrity(text) => f.write_str(text),
         }
     }
 }

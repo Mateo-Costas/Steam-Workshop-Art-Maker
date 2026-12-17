@@ -23,7 +23,7 @@ use tauri::{Manager, RunEvent, WindowEvent};
 use wkart_engine::{paths, AppPaths, Config, Engine};
 
 /// Version shown to the user (title bar, splash, help, reports).
-pub const APP_VERSION: &str = "2.1";
+pub const APP_VERSION: &str = "3.0";
 
 /// Command line of the Upload Tool mode.
 #[derive(Debug, Default, PartialEq)]

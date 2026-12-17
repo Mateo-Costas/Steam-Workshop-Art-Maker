@@ -13,18 +13,30 @@ use crate::{Engine, Error, Result, Task};
 /// RIFE model folders, best first (searched in SteamWorkshopAppData/rife and the app folder).
 pub const RIFE_MODELS: &[&str] = &["rife-v4.6", "rife-v4", "rife-v3.1", "rife-v3.0", "rife-HD"];
 
-/// Name and folder of the best installed RIFE model.
+/// Name and folder of the best installed RIFE model: a folder with both its
+/// weights (`*.bin`) and its graph (`*.param`).
 pub fn find_model(engine: &Engine) -> Option<(String, PathBuf)> {
     let paths = engine.paths();
-    for name in RIFE_MODELS {
-        for base in [&paths.rife_dir, &paths.app_dir] {
-            let dir = base.join(name);
-            if dir.is_dir() {
-                return Some((name.to_string(), dir));
-            }
-        }
-    }
-    None
+    find_model_in(&[&paths.rife_dir, &paths.app_dir])
+}
+
+fn find_model_in(bases: &[&Path]) -> Option<(String, PathBuf)> {
+    let has = |dir: &Path, extension: &str| {
+        std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok())
+                    .any(|e| e.path().extension().is_some_and(|x| x == extension))
+            })
+            .unwrap_or(false)
+    };
+    RIFE_MODELS.iter().find_map(|name| {
+        bases
+            .iter()
+            .map(|base| base.join(name))
+            .find(|dir| has(dir, "bin") && has(dir, "param"))
+            .map(|dir| (name.to_string(), dir))
+    })
 }
 
 /// Smooth an animation with RIFE (2x or 4x frames); returns the new GIF.
@@ -38,9 +50,8 @@ pub fn interpolate(
 ) -> Result<PathBuf> {
     let exe = engine.paths().find_tool("rife-ncnn-vulkan");
     let (Some(exe), Some((_, model_dir))) = (exe, find_model(engine)) else {
-        return Err(Error::msg(
-            "RIFE no está instalado. Reinicia la aplicación para que se descargue automáticamente.",
-        ));
+        // The interface offers the download before it gets here.
+        return Err(Error::msg("RIFE no está instalado"));
     };
     let work = engine.paths().make_temp_dir("wkart_rife_")?;
     let frames_in = work.path().join("in");
@@ -105,4 +116,37 @@ pub fn interpolate(
         output.display()
     );
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_model_needs_its_weights_and_its_graph() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (rife, app) = (tmp.path().join("rife"), tmp.path().join("app"));
+        let base: [&Path; 2] = [&rife, &app];
+        std::fs::create_dir_all(rife.join("rife-v4.6")).unwrap();
+        std::fs::write(rife.join("rife-v4.6").join("flownet.bin"), b"0").unwrap();
+        assert_eq!(
+            find_model_in(&base),
+            None,
+            "a folder without its .param is not a model"
+        );
+
+        std::fs::create_dir_all(app.join("rife-v4")).unwrap();
+        std::fs::write(app.join("rife-v4").join("flownet.bin"), b"0").unwrap();
+        std::fs::write(app.join("rife-v4").join("flownet.param"), b"0").unwrap();
+        assert_eq!(
+            find_model_in(&base),
+            Some(("rife-v4".into(), app.join("rife-v4")))
+        );
+
+        std::fs::write(rife.join("rife-v4.6").join("flownet.param"), b"0").unwrap();
+        assert_eq!(
+            find_model_in(&base),
+            Some(("rife-v4.6".into(), rife.join("rife-v4.6")))
+        );
+    }
 }

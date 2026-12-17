@@ -155,6 +155,12 @@
         + "Pulsa «Iniciar sesión en Steam», entra con tu cuenta en esa ventana y vuelve a pulsar «Subir».");
       return;
     }
+    const preset = presets.find((p) => p.key === $("preset").value) || presets[0];
+    const appid = ($("workshop-appid").value || "480").trim();
+    if (preset.mode === "workshop" && !/^[0-9]+$/.test(appid)) {
+      await Dialogs.warn("appid no válido", "El appid de Workshop debe ser un número (480 por defecto).");
+      return;
+    }
     const ok = await Dialogs.ask("Confirmar",
       `Subir ${selected.length} archivos a Steam Workshop.\n\n`
       + "No cierres la ventana de Steam mientras se suben: cerrarla detiene la subida.\n\n¿Continuar?");

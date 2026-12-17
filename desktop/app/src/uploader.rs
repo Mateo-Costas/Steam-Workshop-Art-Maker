@@ -259,11 +259,15 @@ impl UploadJob {
             .unwrap_or(&UPLOAD_PRESETS[0]);
         // The checkbox is off and disabled in screenshot mode.
         let checkbox = request.spoof && preset.mode != UploadMode::Screenshot;
+        // Only digits reach Steam's form; anything else is Spacewar, the app
+        // every Workshop showcase upload uses.
+        let appid = field_or(&request.appid, "480");
+        let numeric = !appid.is_empty() && appid.bytes().all(|b| b.is_ascii_digit());
         UploadJob {
             files: request.files,
             title_prefix: field_or(&request.prefix, "WorkshopArt"),
             mode: preset.mode,
-            workshop_appid: field_or(&request.appid, "480"),
+            workshop_appid: if numeric { appid } else { "480".into() },
             spoof_dimensions: preset.auto_spoof || checkbox,
             pubids: steam::parse_existing_ids(request.existing_ids.trim()),
         }
@@ -1302,8 +1306,8 @@ mod tests {
         let job = UploadJob::from_request(request("panorama_5_630", false));
         assert_eq!(job.title_prefix, "WorkshopArt");
         assert_eq!(
-            job.workshop_appid, "",
-            "'  ' is not empty: stripped after the default"
+            job.workshop_appid, "480",
+            "'  ' is stripped after the default, and an empty appid is Spacewar"
         );
         assert_eq!(job.mode, UploadMode::Artwork);
         assert!(job.spoof_dimensions, "the panorama spoofs on its own");
@@ -1318,6 +1322,20 @@ mod tests {
             UploadJob::from_request(request("nope", false)).mode,
             UploadMode::Workshop
         );
+    }
+
+    #[test]
+    fn only_a_numeric_appid_reaches_the_form() {
+        let appid = |raw: &str| {
+            let mut form = request("workshop_5part", false);
+            form.appid = raw.into();
+            UploadJob::from_request(form).workshop_appid
+        };
+        assert_eq!(appid(" 4000 "), "4000");
+        assert_eq!(appid(""), "480");
+        assert_eq!(appid("480'); alert(1); ('"), "480");
+        assert_eq!(appid("-1"), "480");
+        assert_eq!(appid("1e3"), "480");
     }
 
     #[test]

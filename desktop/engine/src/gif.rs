@@ -287,6 +287,93 @@ mod tests {
         assert_eq!(playback_fps_from_delays(&[]), 10.0);
     }
 
+    /// A real 25-frame GIF (40 ms per frame), encoded like any other GIF.
+    fn sample_gif() -> Vec<u8> {
+        use image::codecs::gif::GifEncoder;
+        use image::{Delay, Frame, Rgba, RgbaImage};
+        let mut data = Vec::new();
+        {
+            let mut encoder = GifEncoder::new(&mut data);
+            for i in 0..25u8 {
+                let picture = RgbaImage::from_fn(16, 8, |x, y| {
+                    Rgba([i * 10, (x * 16) as u8, (y * 32) as u8, 255])
+                });
+                let delay = Delay::from_numer_denom_ms(40, 1);
+                encoder
+                    .encode_frame(Frame::from_parts(picture, 0, 0, delay))
+                    .unwrap();
+            }
+        }
+        data
+    }
+
+    #[test]
+    fn truncated_gifs_do_not_crash_the_parser() {
+        let data = sample_gif();
+        let full = parse_timing(&data).unwrap();
+        assert_eq!(full.delays.len(), 25);
+        assert_eq!(playback_fps_from_delays(&full.effective_delays()), 25.0);
+        // Every cut the Python test makes, and every other one too.
+        for cut in 13..data.len() {
+            let timing = parse_timing(&data[..cut]).unwrap();
+            assert!(timing.delays.len() <= full.delays.len(), "cut {cut}");
+            assert!(playback_fps_from_delays(&timing.effective_delays()) > 0.0);
+        }
+        assert!(parse_timing(b"GIF89a\x01").is_err());
+        assert!(parse_timing(b"\x89PNG\r\n\x1a\n and some more bytes").is_err());
+    }
+
+    /// A valid 1x1 greyscale TIFF (uncompressed, one strip).
+    fn tiny_tiff() -> Vec<u8> {
+        let entries: [(u16, u16, u32); 8] = [
+            (256, 3, 1),   // ImageWidth
+            (257, 3, 1),   // ImageLength
+            (258, 3, 8),   // BitsPerSample
+            (259, 3, 1),   // Compression: none
+            (262, 3, 1),   // Photometric: black is zero
+            (273, 4, 110), // StripOffsets: right after the IFD
+            (278, 3, 1),   // RowsPerStrip
+            (279, 4, 1),   // StripByteCounts
+        ];
+        let mut tiff = b"II*\0".to_vec();
+        tiff.extend(8u32.to_le_bytes());
+        tiff.extend((entries.len() as u16).to_le_bytes());
+        for (tag, kind, value) in entries {
+            tiff.extend(tag.to_le_bytes());
+            tiff.extend(kind.to_le_bytes());
+            tiff.extend(1u32.to_le_bytes());
+            tiff.extend(value.to_le_bytes());
+        }
+        tiff.extend(0u32.to_le_bytes());
+        assert_eq!(tiff.len(), 110);
+        tiff.push(0x80);
+        tiff
+    }
+
+    #[test]
+    fn disguised_image_formats_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let disguised = dir.path().join("art.png");
+        std::fs::write(&disguised, tiny_tiff()).unwrap();
+        assert_eq!(
+            image::guess_format(&tiny_tiff()).unwrap(),
+            image::ImageFormat::Tiff
+        );
+        assert!(
+            open_image(&disguised).is_err(),
+            "a TIFF named .png is refused"
+        );
+
+        let real = dir.path().join("real.png");
+        image::RgbImage::new(8, 8).save(&real).unwrap();
+        let opened = open_image(&real).unwrap();
+        assert_eq!((opened.width(), opened.height()), (8, 8));
+
+        let webp = dir.path().join("art.webp");
+        image::RgbaImage::new(8, 8).save(&webp).unwrap();
+        assert_eq!(open_image(&webp).unwrap().width(), 8);
+    }
+
     #[test]
     fn python_rounding() {
         assert_eq!(py_round(2.5, 0), 2.0);

@@ -76,13 +76,8 @@ pub fn list_video_adapters() -> Vec<(String, u64)> {
         return Vec::new();
     }
     let args = Args::new().args(["-NoProfile", "-NonInteractive", "-Command", GPU_QUERY]);
-    let out = tool::run(
-        std::path::Path::new("powershell"),
-        &args,
-        Duration::from_secs(20),
-        None,
-        None,
-    );
+    let powershell = crate::paths::windows_tool(&["WindowsPowerShell", "v1.0", "powershell.exe"]);
+    let out = tool::run(&powershell, &args, Duration::from_secs(20), None, None);
     let data: Value = match serde_json::from_str(if out.stdout.trim().is_empty() {
         "[]"
     } else {

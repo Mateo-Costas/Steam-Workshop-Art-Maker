@@ -3,7 +3,7 @@ members = ["engine", "app"]
 resolver = "2"
 
 [workspace.package]
-version = "2.1.0"
+version = "3.0.0"
 edition = "2021"
 rust-version = "1.92"
 license-file = "../LICENSE"
