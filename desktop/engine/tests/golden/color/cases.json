@@ -1,0 +1,299 @@
+[
+ {
+  "input": "photo.png",
+  "output": "photo__default.png",
+  "values": [
+   1.5,
+   1.3,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__soft.png",
+  "values": [
+   0.6,
+   0.7,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__vibrance.png",
+  "values": [
+   1.0,
+   1.0,
+   0.8,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__sharp_half.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.5,
+   0.0
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__sharp_full.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   1.0,
+   0.0
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__warm.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.0,
+   0.7
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__cool.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.0,
+   -0.4
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__everything.png",
+  "values": [
+   2.2,
+   2.5,
+   0.6,
+   0.9,
+   0.33
+  ]
+ },
+ {
+  "input": "photo.png",
+  "output": "photo__max.png",
+  "values": [
+   3.0,
+   3.0,
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__default.png",
+  "values": [
+   1.5,
+   1.3,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__soft.png",
+  "values": [
+   0.6,
+   0.7,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__vibrance.png",
+  "values": [
+   1.0,
+   1.0,
+   0.8,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__sharp_half.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.5,
+   0.0
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__sharp_full.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   1.0,
+   0.0
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__warm.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.0,
+   0.7
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__cool.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.0,
+   -0.4
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__everything.png",
+  "values": [
+   2.2,
+   2.5,
+   0.6,
+   0.9,
+   0.33
+  ]
+ },
+ {
+  "input": "tiny.png",
+  "output": "tiny__max.png",
+  "values": [
+   3.0,
+   3.0,
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__default.png",
+  "values": [
+   1.5,
+   1.3,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__soft.png",
+  "values": [
+   0.6,
+   0.7,
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__vibrance.png",
+  "values": [
+   1.0,
+   1.0,
+   0.8,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__sharp_half.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.5,
+   0.0
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__sharp_full.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   1.0,
+   0.0
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__warm.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.0,
+   0.7
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__cool.png",
+  "values": [
+   1.0,
+   1.0,
+   0.0,
+   0.0,
+   -0.4
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__everything.png",
+  "values": [
+   2.2,
+   2.5,
+   0.6,
+   0.9,
+   0.33
+  ]
+ },
+ {
+  "input": "column.png",
+  "output": "column__max.png",
+  "values": [
+   3.0,
+   3.0,
+   1.0,
+   1.0,
+   1.0
+  ]
+ }
+]

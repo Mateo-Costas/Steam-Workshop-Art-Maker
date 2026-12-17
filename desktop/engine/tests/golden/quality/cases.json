@@ -1,0 +1,106 @@
+{
+ "metrics": [
+  {
+   "input": "gradient_noise.png",
+   "sharpness": 4347.7253315924,
+   "contrast": 55.12024453322558,
+   "brightness": 127.01548611111112,
+   "saturation": 141.7813888888889,
+   "noise_level": 10.849652777777777,
+   "edge_density": 0.3111111111111111,
+   "color_diversity": 0.9952777777777778,
+   "snr_db": -0.4464554191042882,
+   "quality_index": 1.0,
+   "color_entropy": [
+    7.798264026641846,
+    7.785635948181152,
+    7.807888031005859
+   ]
+  },
+  {
+   "input": "shapes.png",
+   "sharpness": 1234.1658333333332,
+   "contrast": 80.88112163822035,
+   "brightness": 66.86354166666666,
+   "saturation": 92.886875,
+   "noise_level": 2.5044166666666667,
+   "edge_density": 0.026208333333333333,
+   "color_diversity": 0.00016666666666666666,
+   "snr_db": 9.717551440210523,
+   "quality_index": 0.6522702646627326,
+   "color_entropy": [
+    1.7068901062011719,
+    1.7068901062011719,
+    1.7068901062011719
+   ]
+  },
+  {
+   "input": "random.png",
+   "sharpness": 48111.63095195683,
+   "contrast": 50.181277046519384,
+   "brightness": 125.31463539010709,
+   "saturation": 172.7990821009689,
+   "noise_level": 37.570627231004586,
+   "edge_density": 0.3834778174400816,
+   "color_diversity": 1.0,
+   "snr_db": -11.134239524697964,
+   "quality_index": 1.0,
+   "color_entropy": [
+    7.880357265472412,
+    7.90522575378418,
+    7.893646240234375
+   ]
+  },
+  {
+   "input": "smooth.png",
+   "sharpness": 2.6565245177469134,
+   "contrast": 27.1287058506195,
+   "brightness": 123.27090277777778,
+   "saturation": 72.60506944444444,
+   "noise_level": 0.15694444444444444,
+   "edge_density": 0.0,
+   "color_diversity": 0.9027083333333333,
+   "snr_db": 36.06893088291785,
+   "quality_index": 0.23589442462600202,
+   "color_entropy": [
+    6.921928405761719,
+    6.491852760314941,
+    6.755241394042969
+   ]
+  },
+  {
+   "input": "tiny.png",
+   "sharpness": 58759.74305555556,
+   "contrast": 39.19785991890657,
+   "brightness": 151.16666666666666,
+   "saturation": 163.41666666666666,
+   "noise_level": 31.666666666666668,
+   "edge_density": 0.5833333333333334,
+   "color_diversity": 1.0,
+   "snr_db": -9.578424231172844,
+   "quality_index": 1.0,
+   "color_entropy": [
+    3.4182956218719482,
+    3.5849623680114746,
+    3.5849623680114746
+   ]
+  }
+ ],
+ "ssim": [
+  {
+   "a": "gradient_noise.png",
+   "b": "smooth.png",
+   "ssim": 0.7664263218022532
+  },
+  {
+   "a": "shapes.png",
+   "b": "shapes.png",
+   "ssim": 1.0
+  },
+  {
+   "a": "random.png",
+   "b": "gradient_noise.png",
+   "ssim": 0.013681408858475299
+  }
+ ]
+}

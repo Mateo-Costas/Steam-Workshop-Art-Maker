@@ -193,6 +193,7 @@ Steam-Workshop-Art-Maker/
 ├── WorkshopArt.spec        # PyInstaller build
 ├── requirements.txt        # requirements-dev.txt adds pytest, pyflakes, PyInstaller
 ├── tests/                  # engine tests (pytest)
+├── desktop/                # Rust + Tauri build of the app (see desktop/README.md)
 └── src/
     ├── app_paths.py        # app folders, version, tool lookup
     ├── config.py           # config.json

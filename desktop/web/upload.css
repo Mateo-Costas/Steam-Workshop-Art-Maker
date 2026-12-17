@@ -1,0 +1,33 @@
+/* Upload Tool window (upload_tool.py, 760x760). */
+#upload { height: 100%; display: flex; flex-direction: column; padding: 10px 12px; gap: 6px; }
+
+.session-row { display: flex; align-items: center; gap: var(--sm); min-height: 32px; }
+.session-banner { flex: 1 1 auto; }
+.session-banner.ok { color: #22c55e; }
+.session-banner.missing { color: #f59e0b; }
+
+.form-row { display: flex; align-items: center; gap: var(--sm); flex-wrap: wrap; }
+.form-row > label:first-child { min-width: 110px; }
+.form-row label.disabled { color: #555; }
+.w-80 { width: 80px; }
+.w-240 { width: 240px; }
+.w-340 { width: 340px; }
+.mode-label { min-width: 200px; }
+
+.button-row { display: flex; gap: var(--sm); margin-top: 4px; }
+
+.file-panel { flex: 1 1 auto; min-height: 180px; display: flex; flex-direction: column; padding: var(--sm) var(--md); }
+.panel-title { text-align: center; font-weight: 700; margin-bottom: 6px; }
+.file-list { flex: 1 1 auto; overflow: auto; min-height: 0; }
+.file-list .check { display: flex; padding: 2px 0; font-size: var(--fs-body); }
+.file-list .empty { text-align: center; padding: var(--md) 0; }
+
+.upload-row { display: flex; align-items: center; gap: 10px; }
+.upload-btn { height: 40px; font-size: calc(13px * var(--scale)); font-weight: 700; flex: none; }
+.upload-row .progress { flex: 1 1 auto; }
+
+.upload-log {
+  height: 140px; flex: none; margin: 4px 0 0; padding: 6px 10px; overflow: auto;
+  background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px;
+  font: calc(10pt * var(--scale)) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}

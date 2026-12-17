@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Application windows: events, drag & drop and closing their own window. Remote pages (the Steam window) get nothing.",
+  "windows": ["main", "upload", "report-*", "fragpreview-*"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "core:window:allow-set-focus",
+    "dialog:allow-open"
+  ]
+}

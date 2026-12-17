@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Quality Report - WorkshopArt</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <main id="report">
+    <header class="report-head">
+      <h1 class="report-title">📊 Reporte de Calidad</h1>
+      <div class="score"><span>Puntuación:</span> <span id="score"></span></div>
+      <span id="generated" class="caption muted"></span>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" type="button" role="tab" data-tab="visual">🖼️ Comparación Visual</button>
+      <button class="tab" type="button" role="tab" data-tab="metrics">📊 Métricas</button>
+      <button class="tab" type="button" role="tab" data-tab="advice">💡 Recomendaciones</button>
+    </nav>
+
+    <section class="tab-page" id="tab-visual" role="tabpanel">
+      <div class="previews">
+        <fieldset class="group"><legend>📁 Original</legend><div id="preview-original" class="preview"></div></fieldset>
+        <fieldset class="group"><legend>✨ Procesado</legend><div id="preview-processed" class="preview"></div></fieldset>
+      </div>
+      <fieldset class="group">
+        <legend>📋 Comparación Detallada</legend>
+        <table class="compare">
+          <thead><tr><th>Métrica</th><th>Original</th><th>Procesado</th><th>Mejora</th></tr></thead>
+          <tbody id="compare-rows"></tbody>
+        </table>
+      </fieldset>
+    </section>
+
+    <section class="tab-page" id="tab-metrics" role="tabpanel" hidden>
+      <div class="charts">
+        <canvas id="chart-quality"></canvas>
+        <canvas id="chart-gains"></canvas>
+      </div>
+    </section>
+
+    <section class="tab-page" id="tab-advice" role="tabpanel" hidden>
+      <div id="advice"></div>
+    </section>
+
+    <footer class="report-foot">
+      <button id="export" class="btn" type="button">📄 Exportar Reporte</button>
+      <button id="close" class="btn" type="button">❌ Cerrar</button>
+    </footer>
+  </main>
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/dialogs.js"></script>
+  <script src="js/report.js"></script>
+</body>
+</html>

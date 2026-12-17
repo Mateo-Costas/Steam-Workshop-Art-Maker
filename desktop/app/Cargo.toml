@@ -1,0 +1,29 @@
+[package]
+name = "wkart-app"
+description = "WorkshopArt desktop application (Tauri shell around wkart-engine)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "WorkshopArt"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+wkart-engine = { path = "../engine" }
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["gif", "png", "jpeg", "bmp", "webp"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
+tauri = { version = "2.13.1", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-opener = "2.7.3"

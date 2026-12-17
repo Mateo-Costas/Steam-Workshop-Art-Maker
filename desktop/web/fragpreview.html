@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>WorkshopArt</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="fragpreview.css">
+</head>
+<body>
+  <div id="bar">
+    <label for="preset" data-i18n="preset_label">Preset:</label>
+    <select id="preset"></select>
+    <label for="profile" class="profile-label" data-i18n="profile_short">Tu perfil:</label>
+    <input id="profile" type="text" spellcheck="false">
+    <button id="show-profile" type="button" data-i18n="show_my_profile">Mostrar mi perfil</button>
+    <span id="status"></span>
+  </div>
+  <div id="stage">
+    <div class="stage-bar">
+      <span id="stage-title"></span>
+      <span class="stage-user"><img id="avatar" alt="" hidden><span id="user-name"></span></span>
+    </div>
+  </div>
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/dialogs.js"></script>
+  <script src="js/fragpreview.js"></script>
+</body>
+</html>

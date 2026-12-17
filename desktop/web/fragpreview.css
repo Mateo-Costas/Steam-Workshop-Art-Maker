@@ -1,0 +1,32 @@
+/* Fragment preview (fragment_preview.py). The picture is drawn at fixed
+   pixel sizes, like the Python canvas: the font scale does not apply here. */
+body { background: #0e1921; font-size: 12px; }
+
+#bar { display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 10px; white-space: nowrap; }
+#bar.measure { width: max-content; }
+#bar.measure #status { display: none; }
+#bar label { color: #7b8a97; }
+#bar .profile-label { margin-left: 10px; }
+#bar select, #bar input, #bar button {
+  height: 24px; border: none; border-radius: 0; background: #2a475e; color: #c6d4df; font-size: 12px;
+}
+#bar select { padding: 0 6px; }
+#bar input { width: 200px; padding: 0 4px; }
+#bar button { background: #1b2838; padding: 0 8px; cursor: pointer; }
+#bar button:hover { background: #24364a; }
+#status { flex: 1 1 0; min-width: 0; margin-left: 8px; color: #66c0f4; overflow: hidden; text-overflow: ellipsis; }
+
+/* _BG, _BAR, _TEXT, _MUTED, _PAD = 18, _GAP = 4, _BAR_H = 40, _AVATAR = 24 */
+#stage { position: relative; margin: 0 auto; background: rgb(18, 24, 32); overflow: hidden; }
+.stage-bar {
+  position: absolute; left: 0; top: 0; right: 0; height: 40px; padding: 0 18px;
+  display: flex; align-items: center; justify-content: space-between; background: rgb(28, 38, 52);
+  font: 11px "Segoe UI", sans-serif; white-space: nowrap;
+}
+#stage-title { color: rgb(128, 143, 156); font-weight: 700; }
+.stage-user { display: flex; align-items: center; gap: 8px; color: rgb(200, 212, 224); }
+#avatar { width: 24px; height: 24px; }
+
+.part { position: absolute; overflow: hidden; }
+/* Python ignores EXIF orientation (Image.open without exif_transpose). */
+.part img { position: absolute; top: 0; object-fit: cover; object-position: 50% 50%; image-orientation: none; }

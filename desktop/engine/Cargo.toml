@@ -1,0 +1,25 @@
+[package]
+name = "wkart-engine"
+description = "WorkshopArt processing engine: GIF splitting, encoding, AI upscaling and colour tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lib]
+name = "wkart_engine"
+
+[dependencies]
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+image = { version = "0.25", default-features = false, features = ["gif", "png", "jpeg", "bmp", "webp"] }
+lzma-rs = "0.3"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+ureq = "3"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

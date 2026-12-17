@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>WorkshopArt</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="main.css">
+</head>
+<body>
+  <!-- Start-up: tools are checked (and downloaded) before the app is usable. -->
+  <div id="splash">
+    <div id="splash-title" class="splash-title">WorkshopArt</div>
+    <div id="splash-status" class="splash-status">Comprobando herramientas...</div>
+    <div class="progress indeterminate splash-bar" id="splash-bar"><div></div></div>
+    <pre id="splash-log" class="splash-log selectable"></pre>
+  </div>
+
+  <div id="app" hidden>
+    <header id="header">
+      <div class="brand">
+        <span class="title">WorkshopArt</span>
+        <span id="version" class="caption muted"></span>
+      </div>
+      <div class="header-tools">
+        <div id="lang-switch" class="segmented"></div>
+        <select id="scale-select" data-i18n-tip="tip_font_scale">
+          <option value="100">100%</option>
+          <option value="125">125%</option>
+          <option value="150">150%</option>
+        </select>
+        <button id="help-btn" class="btn outline small" data-i18n="help" data-i18n-tip="tip_help"></button>
+      </div>
+    </header>
+
+    <nav id="stepper"></nav>
+
+    <main id="content">
+      <section class="step" id="step-1"></section>
+      <section class="step" id="step-2" hidden></section>
+      <section class="step" id="step-3" hidden></section>
+      <section class="step" id="step-4" hidden></section>
+    </main>
+
+    <div id="log-panel">
+      <button id="log-toggle" class="btn ghost tiny"></button>
+      <pre id="log-box" class="mono-small selectable" hidden></pre>
+    </div>
+
+    <footer id="statusbar">
+      <div class="progress" id="status-progress"><div></div></div>
+      <span id="status-icon"></span>
+      <span id="status-text" class="small secondary"></span>
+      <span class="spacer"></span>
+      <span id="ind-gpu" class="caption muted">GPU: ...</span>
+      <span id="ind-ffmpeg" class="caption muted">FFmpeg: ...</span>
+      <span id="ind-models" class="caption muted"></span>
+      <button id="cancel-btn" class="btn danger tiny" data-i18n="cancel_btn" hidden></button>
+    </footer>
+  </div>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/dialogs.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/step-file.js"></script>
+  <script src="js/step-process.js"></script>
+  <script src="js/step-fragment.js"></script>
+  <script src="js/step-upload.js"></script>
+</body>
+</html>

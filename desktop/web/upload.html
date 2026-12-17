@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>WorkshopArt - Upload Tool</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="upload.css">
+</head>
+<body>
+  <main id="upload">
+    <div class="session-row">
+      <div id="session-banner" class="small session-banner"></div>
+      <button id="steam-login" class="btn outline small" type="button">🔑 Iniciar sesión en Steam</button>
+    </div>
+
+    <div class="form-row">
+      <label for="title-prefix">Prefijo del título:</label>
+      <input id="title-prefix" type="text" value="WorkshopArt" spellcheck="false" class="w-240">
+      <span class="muted">(se añade ' - i/N' a cada archivo)</span>
+    </div>
+
+    <div class="form-row">
+      <label for="preset">Preset:</label>
+      <select id="preset" class="w-340"></select>
+      <span id="mode-label" class="small muted mode-label"></span>
+    </div>
+
+    <div class="form-row">
+      <label id="appid-label" for="workshop-appid">appid Workshop:</label>
+      <input id="workshop-appid" type="text" value="480" spellcheck="false" class="w-80">
+      <label class="check" id="spoof-box"><input id="spoof" type="checkbox"><span id="spoof-text">Spoof dims (1000×1) override</span></label>
+    </div>
+
+    <div class="form-row">
+      <label for="pubids">IDs existentes:</label>
+      <input id="pubids" type="text" spellcheck="false" class="w-340" placeholder="Dejar vacío = crear nuevo. Ej: 123456,789012">
+      <span class="caption muted">(uno por archivo en orden)</span>
+    </div>
+
+    <div class="button-row">
+      <button id="add-files" class="btn accent" type="button">➕ Añadir archivos…</button>
+      <button id="add-folder" class="btn accent" type="button">📁 Añadir carpeta</button>
+      <button id="remove-checked" class="btn red-dark" type="button">❌ Quitar marcados</button>
+      <button id="clear-all" class="btn accent" type="button">Limpiar lista</button>
+    </div>
+
+    <section class="panel file-panel">
+      <div class="panel-title">Archivos a subir</div>
+      <div id="file-list" class="file-list"></div>
+    </section>
+
+    <div class="upload-row">
+      <button id="upload-btn" class="btn green upload-btn" type="button">🚀 Subir seleccionados a Steam</button>
+      <div class="progress" id="upload-progress"><div></div></div>
+    </div>
+
+    <pre id="upload-log" class="upload-log selectable" tabindex="0" aria-label="Registro" aria-live="polite"></pre>
+  </main>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/dialogs.js"></script>
+  <script src="js/upload.js"></script>
+</body>
+</html>
